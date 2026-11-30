@@ -1,0 +1,120 @@
+{
+ "offsetMeters": {
+  "cx": 0.000010500000000007504,
+  "cz": 0.10792225000000001,
+  "zmin": -0.0728882
+ },
+ "coordinate": "X: 患者の左が+ / Y: 上 / Z: 前(腹側)が+ , 単位m",
+ "lods": {
+  "high": {
+   "muscle-arm": {
+    "file": "models/high/muscle-arm.glb",
+    "bytes": 1051444,
+    "triangles": 82435,
+    "parts": 78
+   },
+   "muscle-head": {
+    "file": "models/high/muscle-head.glb",
+    "bytes": 2456996,
+    "triangles": 278510,
+    "parts": 95
+   },
+   "muscle-lower": {
+    "file": "models/high/muscle-lower.glb",
+    "bytes": 1429392,
+    "triangles": 124676,
+    "parts": 98
+   },
+   "muscle-trunk": {
+    "file": "models/high/muscle-trunk.glb",
+    "bytes": 5478316,
+    "triangles": 548875,
+    "parts": 111
+   },
+   "skeleton-arm": {
+    "file": "models/high/skeleton-arm.glb",
+    "bytes": 141144,
+    "triangles": 13848,
+    "parts": 24
+   },
+   "skeleton-head": {
+    "file": "models/high/skeleton-head.glb",
+    "bytes": 992892,
+    "triangles": 115903,
+    "parts": 47
+   },
+   "skeleton-lower": {
+    "file": "models/high/skeleton-lower.glb",
+    "bytes": 520536,
+    "triangles": 48771,
+    "parts": 98
+   },
+   "skeleton-trunk": {
+    "file": "models/high/skeleton-trunk.glb",
+    "bytes": 2091752,
+    "triangles": 261625,
+    "parts": 83
+   }
+  },
+  "low": {
+   "muscle-arm": {
+    "file": "models/low/muscle-arm.glb",
+    "bytes": 778724,
+    "triangles": 51049,
+    "parts": 78
+   },
+   "muscle-head": {
+    "file": "models/low/muscle-head.glb",
+    "bytes": 1371732,
+    "triangles": 125795,
+    "parts": 95
+   },
+   "muscle-lower": {
+    "file": "models/low/muscle-lower.glb",
+    "bytes": 993288,
+    "triangles": 68118,
+    "parts": 98
+   },
+   "muscle-trunk": {
+    "file": "models/low/muscle-trunk.glb",
+    "bytes": 3476028,
+    "triangles": 284371,
+    "parts": 111
+   },
+   "skeleton-arm": {
+    "file": "models/low/skeleton-arm.glb",
+    "bytes": 106976,
+    "triangles": 8912,
+    "parts": 24
+   },
+   "skeleton-head": {
+    "file": "models/low/skeleton-head.glb",
+    "bytes": 597824,
+    "triangles": 60238,
+    "parts": 47
+   },
+   "skeleton-lower": {
+    "file": "models/low/skeleton-lower.glb",
+    "bytes": 399364,
+    "triangles": 31755,
+    "parts": 98
+   },
+   "skeleton-trunk": {
+    "file": "models/low/skeleton-trunk.glb",
+    "bytes": 1241156,
+    "triangles": 133617,
+    "parts": 83
+   }
+  }
+ },
+ "chunks": [
+  "skeleton-trunk",
+  "skeleton-arm",
+  "skeleton-lower",
+  "skeleton-head",
+  "muscle-trunk",
+  "muscle-arm",
+  "muscle-lower",
+  "muscle-head"
+ ]
+}

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4f5f7" />
+    <title>全身3D解剖アトラス</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='6' r='4' fill='%23b5483f'/%3E%3Crect x='12' y='11' width='8' height='12' rx='3' fill='%23b5483f'/%3E%3Crect x='12' y='22' width='3' height='9' rx='1.5' fill='%23e3d6b8'/%3E%3Crect x='17' y='22' width='3' height='9' rx='1.5' fill='%23e3d6b8'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="viewport" aria-label="3D人体モデル"></canvas>
+
+      <header class="topbar">
+        <h1 class="title">全身3D解剖アトラス</h1>
+        <div class="search" id="search">
+          <input id="search-input" type="search" placeholder="骨・筋肉を検索（例: 三角筋）" aria-label="骨・筋肉を日本語名で検索" autocomplete="off" enterkeyhint="search" />
+          <ul id="search-results" class="search-results" hidden></ul>
+        </div>
+        <div class="top-actions">
+          <button id="btn-undo" class="btn" title="直前の操作を取り消す" disabled>↶ 取り消し</button>
+          <button id="btn-reset-view" class="btn hide-sm">視点をリセット</button>
+          <button id="btn-reset-all" class="btn hide-sm">すべて元に戻す</button>
+          <button id="btn-menu" class="btn" aria-expanded="false" aria-controls="drawer">☰<span class="hide-sm"> メニュー</span></button>
+        </div>
+      </header>
+
+      <aside id="drawer" class="drawer" aria-label="表示設定">
+        <section>
+          <h2>表示</h2>
+          <label class="toggle"><input type="checkbox" id="layer-skeleton" checked /> <span class="swatch bone"></span>骨格（骨・軟骨）</label>
+          <label class="toggle"><input type="checkbox" id="layer-muscle" checked /> <span class="swatch muscle"></span>筋肉</label>
+        </section>
+        <section>
+          <h2>視点</h2>
+          <div class="btn-row">
+            <button class="btn sm" data-view="front">正面</button>
+            <button class="btn sm" data-view="back">背面</button>
+            <button class="btn sm" data-view="right">右側面</button>
+            <button class="btn sm" data-view="left">左側面</button>
+          </div>
+          <div class="btn-row show-sm">
+            <button id="btn-reset-view-sm" class="btn sm">視点をリセット</button>
+            <button id="btn-reset-all-sm" class="btn sm">すべて元に戻す</button>
+          </div>
+        </section>
+        <section>
+          <h2>外した部品 <span id="removed-count" class="count">0</span></h2>
+          <ul id="removed-list" class="removed-list"><li class="empty">まだありません</li></ul>
+        </section>
+        <section class="drawer-foot">
+          <button id="btn-credits" class="link">出典・ライセンス</button>
+          <button id="btn-unmapped" class="link">未収録・名称補完の一覧</button>
+          <button id="btn-lod" class="link"></button>
+        </section>
+      </aside>
+
+      <div id="isolate-banner" class="isolate-banner" hidden>
+        <span>単独表示：<b id="isolate-name"></b></span>
+        <button id="btn-exit-isolate" class="btn primary">全身に戻る</button>
+      </div>
+
+      <section id="info" class="info" aria-live="polite">
+        <div class="info-empty" id="info-empty">部位をタップして選択 ・ ドラッグで回転 ・ ピンチ/ホイールで拡大</div>
+        <div class="info-body" id="info-body" hidden>
+          <div class="info-head">
+            <span id="info-side" class="side"></span>
+            <div class="info-names">
+              <div id="info-name" class="name"></div>
+              <div id="info-sub" class="sub"></div>
+            </div>
+            <button id="btn-deselect" class="icon-btn" aria-label="選択を解除">×</button>
+          </div>
+          <div id="info-members" class="members"></div>
+          <div class="info-actions">
+            <button id="btn-remove" class="btn primary">外す</button>
+            <button id="btn-isolate" class="btn">単独で見る</button>
+            <button id="btn-focus" class="btn">ズーム</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="loading" class="loading">
+        <div class="loading-bar"><div id="loading-fill"></div></div>
+        <div id="loading-text">モデルを読み込み中…</div>
+      </div>
+      <div id="toast" class="toast" hidden></div>
+
+      <dialog id="dlg-credits" class="dlg">
+        <form method="dialog"><button class="icon-btn close" aria-label="閉じる">×</button></form>
+        <h2>出典・ライセンス</h2>
+        <p class="credit">BodyParts3D © ライフサイエンス統合データベースセンター licensed under CC表示 4.0 国際</p>
+        <ul class="links">
+          <li><a href="https://dbarchive.biosciencedbc.jp/jp/bodyparts3d/download.html" target="_blank" rel="noopener">BodyParts3D 公式ダウンロード（生命科学系データベースアーカイブ）</a></li>
+          <li><a href="https://dbarchive.biosciencedbc.jp/jp/bodyparts3d/lic.html" target="_blank" rel="noopener">BodyParts3D 利用許諾</a></li>
+          <li><a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener">クリエイティブ・コモンズ 表示 4.0 国際（CC BY 4.0）</a></li>
+        </ul>
+        <h3>使用データ</h3>
+        <p>BodyParts3D 4.0（IS-Aツリー）: isa_BP3D_4.0_obj_99.zip（ポリゴン削減率99%のOBJ）、isa_parts_list.txt（モデルIDと名称の対応表）、isa_inclusion_relation_list.txt（包含関係）、isa_element_parts.txt（複合部品定義、照合に使用）</p>
+        <h3>実施した変更</h3>
+        <ul id="changes" class="changes">
+          <li>IS-A版OBJから骨（bone organ）・軟骨（cartilage organ）・筋（muscle organ と その部・頭）を抽出。あわせて胸骨柄・胸骨体・肋軟骨・踵骨腱を追加</li>
+          <li>全部品に同一の座標変換（mm→m、Z上→Y上への回転、全身の中心への平行移動）を適用。部品同士の位置関係は元データのまま</li>
+          <li>同じモデルIDで外形がほぼ同一の重複OBJを1つに統合（重複表示の防止）</li>
+          <li>meshoptimizer で形状を簡略化（標準: 筋約50%・骨約70%、軽量: 筋約20%・骨約35%を目安）し、量子化・meshopt圧縮したGLBへ変換。部品ごとに独立したメッシュを保持</li>
+          <li>部位別（頭頸部・体幹・上肢・下肢）×骨格/筋のファイルに分割して順次読み込み</li>
+          <li>色付け（骨: アイボリー、軟骨: 淡い灰青、筋: 赤系、選択中: オレンジ）</li>
+          <li>三角筋・大胸筋・上腕三頭筋など、部や頭に分かれて収録された筋を左右別に1つの筋としてまとめて選択できるようにした（構成部位も個別に選択可）</li>
+          <li>公式対応表に日本語名が無い部品は、解剖学用語の定訳で表示名を補完し「名称補完」と明示（一覧あり）</li>
+        </ul>
+      </dialog>
+
+      <dialog id="dlg-unmapped" class="dlg wide">
+        <form method="dialog"><button class="icon-btn close" aria-label="閉じる">×</button></form>
+        <h2>未収録・名称補完の一覧</h2>
+        <div id="unmapped-body"></div>
+      </dialog>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
