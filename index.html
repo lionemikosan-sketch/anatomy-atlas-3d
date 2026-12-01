@@ -5,9 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#f4f5f7" />
     <title>全身3D解剖アトラス</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='6' r='4' fill='%23b5483f'/%3E%3Crect x='12' y='11' width='8' height='12' rx='3' fill='%23b5483f'/%3E%3Crect x='12' y='22' width='3' height='9' rx='1.5' fill='%23e3d6b8'/%3E%3Crect x='17' y='22' width='3' height='9' rx='1.5' fill='%23e3d6b8'/%3E%3C/svg%3E" />
+    <meta name="description" content="触察解剖学のための全身3D解剖アトラス。骨・筋・腱を1つずつ外して、奥の構造との位置関係を確認できます。" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <!-- ホーム画面に追加したとき、アプリのように全画面で開く -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="解剖アトラス" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   </head>
   <body>
+    <div id="splash" class="splash" aria-hidden="true">
+      <img class="splash-icon" src="icons/icon-192.png" alt="" width="96" height="96" />
+      <div class="splash-title">全身3D解剖アトラス</div>
+      <div class="splash-sub">骨格・筋・腱を、一つずつ外して確かめる</div>
+      <div class="splash-bar"><div id="splash-fill"></div></div>
+    </div>
     <div id="app">
       <canvas id="viewport" aria-label="3D人体モデル"></canvas>
 
@@ -31,6 +46,7 @@
           <label class="toggle"><input type="checkbox" id="layer-skeleton" checked /> <span class="swatch bone"></span>骨格（骨・軟骨）</label>
           <label class="toggle"><input type="checkbox" id="layer-muscle" checked /> <span class="swatch muscle"></span>筋肉</label>
           <label class="toggle"><input type="checkbox" id="layer-tendon" checked /> <span class="swatch tendon"></span>腱・靱帯</label>
+          <label class="toggle"><input type="checkbox" id="layer-eye" checked /> <span class="swatch eye"></span>眼球</label>
           <label class="toggle sub-toggle"><input type="checkbox" id="opt-ao" /> 陰影を強調（立体感）</label>
         </section>
         <section>
@@ -114,6 +130,7 @@
           <li>同じモデルIDで外形がほぼ同一の重複OBJを1つに統合（重複表示の防止）</li>
           <li>meshoptimizer で部品ごとに形状を簡略化（標準: 筋約75%・骨約85%、軽量: 筋約40%・骨約50%を目安。極端に細かい部品は1部品3万/1.2万三角形を上限）し、量子化・meshopt圧縮したGLBへ変換。部品ごとに独立したメッシュを保持</li>
           <li>部位別（頭頸部・体幹・上肢・下肢）×骨格/筋のファイルに分割して順次読み込み</li>
+          <li>眼球（強膜・角膜・虹彩・水晶体・硝子体・脈絡膜・網膜視部・毛様体小帯）を「眼球」として追加し、左右それぞれ1つの眼球として選択・取り外しできるようにした。右眼の部品に含まれていた反対側の小さな断片など、正中から1.5cm以上反対側にある離れた断片を除去（一覧あり）</li>
           <li>色付け（骨: アイボリー、軟骨: 淡い青、筋: 赤系で部品ごとにわずかに濃淡を変化、腱・靱帯: 光沢のある白、選択中: オレンジ）。表示時に環境光と陰影強調（アンビエントオクルージョン）を適用</li>
           <li>三角筋・大胸筋・上腕三頭筋など、部や頭に分かれて収録された筋を左右別に1つの筋としてまとめて選択できるようにした（構成部位も個別に選択可）</li>
           <li>公式対応表に日本語名が無い部品は、解剖学用語の定訳で表示名を補完し「名称補完」と明示（一覧あり）</li>

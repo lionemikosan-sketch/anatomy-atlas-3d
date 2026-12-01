@@ -80,17 +80,39 @@ function smoothNormals(document) {
   }
 }
 
+// ---- 反対側に紛れ込んだ小さな断片を除く ----
+// 公式OBJの一部（右眼の強膜・角膜など）に、左右反対側の位置にある数十頂点の小さな断片が含まれている。
+// 左右の決まった部品で「正中から1.5cm以上反対側にだけある、全体の5%未満の離れた断片」を取り除く（docs/unmapped.md に記録）
+const strayLog = [];
+function dropStray(g, p) {
+  if (p.side !== 'R' && p.side !== 'L') return g;
+  const n = g.pos.length / 3, parent = Int32Array.from({ length: n }, (_, i) => i);
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let t = 0; t < g.idx.length; t += 3) { const a = find(g.idx[t]), b = find(g.idx[t + 1]), c = find(g.idx[t + 2]); parent[b] = a; parent[find(c)] = a; }
+  const comp = new Map();
+  for (let i = 0; i < n; i++) { const r = find(i); if (!comp.has(r)) comp.set(r, []); comp.get(r).push(i); }
+  const wrong = (x) => (p.side === 'R' ? x > 0.015 : x < -0.015); // 患者の右 = −X。正中から1.5cm以上反対側
+  const drop = new Set();
+  for (const vs of comp.values()) if (vs.length < n * 0.05 && vs.every((i) => wrong(g.pos[i * 3]))) for (const i of vs) drop.add(i);
+  if (!drop.size) return g;
+  strayLog.push({ id: p.id, en: p.en, vertices: drop.size });
+  const idx = [];
+  for (let t = 0; t < g.idx.length; t += 3) if (!drop.has(g.idx[t])) idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]);
+  return { pos: g.pos, idx };
+}
+
 // ---- OBJ を一度だけ読む ----
 console.log(`parse ${parts.length} parts ...`);
 const geoms = new Map();
 let triTotal = 0;
 for (const p of parts) {
   // BodyParts3D: 1部品1形状 / Z-Anatomy: 筋の部分と腱の部分に分かれた形状
-  const pieces = p.source === 'zanatomy' ? zaGeom.get(p.id) : [{ tissue: p.layer === 'tendon' ? 'tendon' : 'main', ...mergeGeoms(p.files.map((f) => parseObj(f, tf))) }];
+  const pieces = p.source === 'zanatomy' ? zaGeom.get(p.id) : [{ tissue: p.layer === 'tendon' ? 'tendon' : 'main', ...dropStray(mergeGeoms(p.files.map((f) => parseObj(f, tf))), p) }];
   geoms.set(p.id, pieces);
   for (const q of pieces) triTotal += q.idx.length / 3;
 }
 console.log(`source triangles: ${triTotal}`);
+if (strayLog.length) console.log('反対側の断片を除去:', strayLog.map((x) => `${x.en}(${x.vertices})`).join(', '));
 
 // 腱・靱帯は骨格のファイルに同梱（表示の切り替えはアプリ側で層ごとに行う）
 const chunkOf = (p) => `${p.layer === 'muscle' ? 'muscle' : 'skeleton'}-${p.region}`;
@@ -140,5 +162,12 @@ for (const lod of LODS) {
 // 読み込み順: 骨格 → 筋（体幹・上肢・下肢・頭頸部）
 const order = ['skeleton-trunk', 'skeleton-arm', 'skeleton-lower', 'skeleton-head', 'muscle-trunk', 'muscle-arm', 'muscle-lower', 'muscle-head'];
 manifest.chunks = [...order.filter((c) => chunks.includes(c)), ...chunks.filter((c) => !order.includes(c))];
+manifest.strayFragmentsRemoved = strayLog;
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1));
+// 記録を docs/unmapped.md に追記
+const md = path.join(ROOT, 'docs/unmapped.md');
+if (fs.existsSync(md)) {
+  const body = fs.readFileSync(md, 'utf8').replace(/\n## 反対側の断片を除いた部品[\s\S]*$/, '\n');
+  fs.writeFileSync(md, body + `\n## 反対側の断片を除いた部品（build-models）\n\n左右の決まった部品で、正中から1.5cm以上反対側にだけある小さな離れた断片（全体の5%未満）を除いています。\n\n${strayLog.map((x) => `- ${x.id} ${x.en}: ${x.vertices} 頂点`).join('\n') || '- なし'}\n`);
+}
 console.log('done');

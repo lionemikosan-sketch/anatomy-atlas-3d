@@ -1,4 +1,4 @@
-export type Layer = 'bone' | 'cartilage' | 'muscle' | 'tendon';
+export type Layer = 'bone' | 'cartilage' | 'muscle' | 'tendon' | 'eye';
 export type Side = 'R' | 'L' | 'N';
 
 export interface Part {

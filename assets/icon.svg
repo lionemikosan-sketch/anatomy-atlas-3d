@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26323f"/>
+      <stop offset="1" stop-color="#0d1218"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.3" r="0.55">
+      <stop offset="0" stop-color="#5d7287" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#5d7287" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.72" stop-color="#0d1218" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0d1218" stop-opacity="0.85"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="1024" height="1024" rx="0"/></clipPath>
+  </defs>
+  <g clip-path="url(#clip)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#glow)"/>
+    <image xlink:href="icon-render.png" x="0" y="40.96" width="1024" height="1024"/>
+    <rect width="1024" height="1024" fill="url(#fade)"/>
+  </g>
+</svg>

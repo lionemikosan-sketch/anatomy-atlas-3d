@@ -14,7 +14,8 @@
     "preview": "vite preview --host",
     "deploy": "bash scripts/deploy-pages.sh",
     "fetch-zanatomy": "bash scripts/fetch-zanatomy.sh",
-    "build-zanatomy": "node --max-old-space-size=8192 scripts/build-zanatomy.mjs"
+    "build-zanatomy": "node --max-old-space-size=8192 scripts/build-zanatomy.mjs",
+    "build-icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
     "three": "^0.170.0",
@@ -24,6 +25,7 @@
     "@gltf-transform/core": "^4.1.1",
     "@gltf-transform/extensions": "^4.1.1",
     "@gltf-transform/functions": "^4.1.1",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/three": "^0.170.0",
     "meshoptimizer": "^0.22.0",
     "typescript": "^5.7.2",

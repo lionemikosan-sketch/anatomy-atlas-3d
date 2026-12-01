@@ -21,13 +21,25 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const isSmall = () => window.matchMedia('(max-width: 760px)').matches;
 
 // ---------------- 色 ----------------
-const COLORS: Record<Layer, number> = { bone: 0xe6d9bb, cartilage: 0xaec7d8, muscle: 0x9e342d, tendon: 0xe6e4da };
+const COLORS: Record<Layer, number> = { bone: 0xe6d9bb, cartilage: 0xaec7d8, muscle: 0x9e342d, tendon: 0xe6e4da, eye: 0xf2efe8 };
 const MAT_PARAMS: Record<Layer, THREE.MeshStandardMaterialParameters> = {
   bone: { roughness: 0.7, metalness: 0 },
   cartilage: { roughness: 0.45, metalness: 0 },
   muscle: { roughness: 0.55, metalness: 0 },
   tendon: { roughness: 0.38, metalness: 0 }, // 腱・靱帯は光沢のある白
+  eye: { roughness: 0.3, metalness: 0 },
 };
+// 眼球の各部の色（角膜は透明にして虹彩が見えるようにする）
+const EYE_LOOK: [RegExp, THREE.MeshStandardMaterialParameters][] = [
+  [/cornea/i, { color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.1, depthWrite: false }],
+  [/iris/i, { color: 0x5b3b27, roughness: 0.5 }],
+  [/lens/i, { color: 0xe8dcb5, roughness: 0.2 }],
+  [/vitreous/i, { color: 0xd6e2e6, roughness: 0.2 }],
+  [/choroid/i, { color: 0x4a2229, roughness: 0.6 }],
+  [/retina/i, { color: 0xc6714f, roughness: 0.55 }],
+  [/suspensory/i, { color: 0xe6e4da, roughness: 0.4 }],
+  [/sclera/i, { color: 0xf2efe8, roughness: 0.32 }],
+];
 // 隣り合う筋の境目が分かるよう、部品ごとに明るさ・色味をわずかに変える（IDから決まるので毎回同じ）
 const partMaterials = new Map<string, THREE.MeshStandardMaterial>();
 function hash01(s: string, salt: number) {
@@ -37,6 +49,12 @@ function hash01(s: string, salt: number) {
 }
 function materialFor(id: string, layer: Layer) {
   let m = partMaterials.get(id);
+  if (!m && layer === 'eye') {
+    const en = parts.get(id)?.en ?? '';
+    const look = EYE_LOOK.find(([re]) => re.test(en))?.[1] ?? {};
+    m = new THREE.MeshStandardMaterial({ color: COLORS.eye, ...MAT_PARAMS.eye, ...look });
+    partMaterials.set(id, m);
+  }
   if (!m) {
     const c = new THREE.Color(COLORS[layer]);
     if (layer === 'muscle') c.offsetHSL((hash01(id, 1) - 0.5) * 0.025, (hash01(id, 2) - 0.5) * 0.12, (hash01(id, 3) - 0.5) * 0.09);
@@ -126,13 +144,13 @@ const units = new Map<string, Unit>();
 const meshes = new Map<string, THREE.Mesh[]>();
 const allMeshes = () => [...meshes.values()].flat();
 const sideJa = (u: { side: string }) => (u.side === 'R' ? '右' : u.side === 'L' ? '左' : '');
-const LAYER_JA: Record<Layer, string> = { bone: '骨', cartilage: '軟骨', muscle: '筋', tendon: '腱・靱帯' };
+const LAYER_JA: Record<Layer, string> = { bone: '骨', cartilage: '軟骨', muscle: '筋', tendon: '腱・靱帯', eye: '眼球' };
 
 // ---------------- 状態 ----------------
-interface Snapshot { removed: string[]; layers: { skeleton: boolean; muscle: boolean; tendon: boolean } }
+interface Snapshot { removed: string[]; layers: { skeleton: boolean; muscle: boolean; tendon: boolean; eye: boolean } }
 const state = {
   removed: [] as string[], // 外したユニットID（外した順）
-  layers: { skeleton: true, muscle: true, tendon: true },
+  layers: { skeleton: true, muscle: true, tendon: true, eye: true },
   selected: null as string | null,
   isolate: null as null | { unitId: string; camPos: THREE.Vector3; target: THREE.Vector3; selected: string | null },
 };
@@ -147,7 +165,7 @@ function hiddenParts(): Set<string> {
   for (const uid of state.removed) for (const m of units.get(uid)?.members ?? []) s.add(m);
   return s;
 }
-const layerOn = (l: Layer) => (l === 'muscle' ? state.layers.muscle : l === 'tendon' ? state.layers.tendon : state.layers.skeleton);
+const layerOn = (l: Layer) => (l === 'muscle' ? state.layers.muscle : l === 'tendon' ? state.layers.tendon : l === 'eye' ? state.layers.eye : state.layers.skeleton);
 
 function applyVisibility() {
   const hidden = hiddenParts();
@@ -234,6 +252,12 @@ const params = new URLSearchParams(location.search);
 const coarse = window.matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
 const lod = params.get('lod') === 'low' || params.get('lod') === 'high' ? params.get('lod')! : coarse ? 'low' : 'high';
 
+const splashShownAt = performance.now();
+function hideSplash() {
+  // 一瞬で消えてちらつかないよう、最低 0.6 秒は表示
+  const wait = Math.max(0, 600 - (performance.now() - splashShownAt));
+  setTimeout(() => $('splash').classList.add('hide'), wait);
+}
 async function loadAll() {
   const [cat, man] = await Promise.all([
     fetch('data/catalog.json').then((r) => { if (!r.ok) throw new Error('catalog'); return r.json() as Promise<Catalog>; }),
@@ -291,6 +315,8 @@ async function loadAll() {
       done += files[chunk].bytes;
       loadedChunks++;
       fill.style.width = `${Math.round((done / total) * 100)}%`;
+      $('splash-fill').style.width = `${Math.max(8, Math.round((done / total) * 100))}%`;
+      if (loadedChunks === 1) hideSplash(); // 最初の部位（骨格）が出たら起動画面を閉じる
       text.textContent = loadedChunks < order.length ? `モデルを読み込み中… ${loadedChunks}/${order.length}` : '';
       if (loadedChunks === 1) loadingEl.classList.add('bg');
       // 外した部品・選択状態を新しく読み込んだ部品にも反映（勝手に再表示しない）
@@ -316,8 +342,9 @@ function select(unitId: string | null, opts: { focus?: boolean } = {}) {
     if (!state.isolate && !layerOn(u.layer)) {
       if (u.layer === 'muscle') state.layers.muscle = true;
       else if (u.layer === 'tendon') state.layers.tendon = true;
+      else if (u.layer === 'eye') state.layers.eye = true;
       else state.layers.skeleton = true;
-      toast(`${u.layer === 'muscle' ? '筋肉' : u.layer === 'tendon' ? '腱・靱帯' : '骨格'}の表示をオンにしました`);
+      toast(`${u.layer === 'muscle' ? '筋肉' : u.layer === 'tendon' ? '腱・靱帯' : u.layer === 'eye' ? '眼球' : '骨格'}の表示をオンにしました`);
     }
     if (opts.focus) focusUnit(u);
   }
@@ -348,9 +375,9 @@ function undo() {
 }
 function resetAll() {
   if (state.isolate) exitIsolate(false);
-  if (state.removed.length || !state.layers.muscle || !state.layers.skeleton || !state.layers.tendon) pushUndo();
+  if (state.removed.length || Object.values(state.layers).some((v) => !v)) pushUndo();
   state.removed = [];
-  state.layers = { skeleton: true, muscle: true, tendon: true };
+  state.layers = { skeleton: true, muscle: true, tendon: true, eye: true };
   state.selected = null;
   applyVisibility();
   resetView();
@@ -503,6 +530,7 @@ function renderUI() {
   $<HTMLInputElement>('layer-skeleton').checked = state.layers.skeleton;
   $<HTMLInputElement>('layer-muscle').checked = state.layers.muscle;
   $<HTMLInputElement>('layer-tendon').checked = state.layers.tendon;
+  $<HTMLInputElement>('layer-eye').checked = state.layers.eye;
   $<HTMLButtonElement>('btn-undo').disabled = undoStack.length === 0 || !!state.isolate;
   const banner = $('isolate-banner');
   banner.hidden = !state.isolate;
@@ -510,7 +538,7 @@ function renderUI() {
     const u = units.get(state.isolate.unitId)!;
     $('isolate-name').textContent = `${sideJa(u) ? sideJa(u) + ' ' : ''}${u.ja}`;
   }
-  for (const id of ['layer-skeleton', 'layer-muscle', 'layer-tendon']) $<HTMLInputElement>(id).disabled = !!state.isolate;
+  for (const id of ['layer-skeleton', 'layer-muscle', 'layer-tendon', 'layer-eye']) $<HTMLInputElement>(id).disabled = !!state.isolate;
 }
 
 let toastTimer = 0;
@@ -543,6 +571,7 @@ $('btn-focus').onclick = () => { const uid = state.isolate?.unitId ?? state.sele
 $<HTMLInputElement>('layer-skeleton').onchange = (e) => { pushUndo(); state.layers.skeleton = (e.target as HTMLInputElement).checked; applyVisibility(); };
 $<HTMLInputElement>('layer-muscle').onchange = (e) => { pushUndo(); state.layers.muscle = (e.target as HTMLInputElement).checked; applyVisibility(); };
 $<HTMLInputElement>('layer-tendon').onchange = (e) => { pushUndo(); state.layers.tendon = (e.target as HTMLInputElement).checked; applyVisibility(); };
+$<HTMLInputElement>('layer-eye').onchange = (e) => { pushUndo(); state.layers.eye = (e.target as HTMLInputElement).checked; applyVisibility(); };
 const aoBox = $<HTMLInputElement>('opt-ao');
 aoBox.checked = aoOn;
 aoBox.onchange = () => { aoOn = aoBox.checked; requestRender(); };
@@ -689,11 +718,12 @@ requestAnimationFrame(tick);
 renderUI();
 loadAll().catch((err) => {
   console.error(err);
+  hideSplash();
   $('loading-text').textContent = 'モデルを読み込めませんでした。README の「データの準備」を実行してください（public/models/ と public/data/catalog.json が必要）。';
   $('loading').classList.remove('bg');
 });
 
 // デバッグ・動作確認用（ブラウザのコンソールから参照）
 Object.assign(window as unknown as Record<string, unknown>, {
-  atlas: { state, units, meshes, camera, controls, select, removeUnit, restoreUnit, enterIsolate, exitIsolate, undo, resetView, resetAll, focusUnit: (id: string) => focusUnit(units.get(id)!), pick },
+  atlas: { state, units, meshes, parts, camera, controls, renderer, scene, composer, select, removeUnit, restoreUnit, enterIsolate, exitIsolate, undo, resetView, resetAll, focusUnit: (id: string) => focusUnit(units.get(id)!), pick },
 });

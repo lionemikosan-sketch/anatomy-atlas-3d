@@ -79,10 +79,13 @@ const EXTRA = [
 ];
 // 腱・靱帯・支帯・縫線・腸脛靱帯（公式OBJに収録されているもの）。眼球内の毛様体小帯は運動器ではないので除外
 const TENDON_RE = /(tendon|ligament|retinaculum|raphe|iliotibial tract|trochlea of (right |left )?superior oblique)/i;
-const TENDON_EXCLUDE = /suspensory ligament of (right |left )?lens/i;
+const TENDON_EXCLUDE = /suspensory ligament of (right |left )?lens/i; // 毛様体小帯は「眼球」に入れる
 const MUSCULATURE = byEn.get('musculature'); // 「Set of interspinales cervicis」など筋の集合
+// 眼球を構成する部品（公式OBJの英語名で指定）。強膜・角膜・虹彩・水晶体・硝子体・脈絡膜・網膜視部・毛様体小帯
+const EYE_RE = /^((right|left) (sclera|cornea|iris|lens|vitreous body|choroid)|optic part of (right|left) retina|suspensory ligament of (right|left) lens)$/i;
 function layerOf(cid) {
   if (!cid) return null;
+  if (EYE_RE.test(enOf(cid) ?? '')) return 'eye';
   const a = ancestors(cid);
   if (MUSCLE_ROOTS.some((r) => a.has(r)) || (MUSCULATURE && a.has(MUSCULATURE))) return 'muscle';
   if (a.has(BONE_ROOT)) return 'bone';
@@ -276,6 +279,18 @@ for (const g of groupMap.values()) {
   });
 }
 
+// ---- 眼球（左右それぞれ、構成部品をまとめて1つとして選択） ----
+// 公式PART-OF対応表に right/left eyeball（FMA12514/FMA12515）があるが日本語名が無いため「眼球」と表示（名称補完）
+for (const [side, en, fma] of [['R', 'Right eyeball', 'FMA12514'], ['L', 'Left eyeball', 'FMA12515']]) {
+  // 外側から内側の順に並べる（部位ボタンの順）
+  const ORDER = ['cornea', 'sclera', 'iris', 'lens', 'suspensory', 'vitreous', 'choroid', 'retina'];
+  const rank = (p) => ORDER.findIndex((k) => p.en.toLowerCase().includes(k));
+  const members = parts.filter((p) => p.layer === 'eye' && p.side === side).sort((a, b) => rank(a) - rank(b)).map((p) => p.id);
+  if (!members.length) continue;
+  for (const id of members) parts.find((p) => p.id === id).group = `G-${side}-eyeball`;
+  groups.push({ id: `G-${side}-eyeball`, en, ja: '眼球', kana: ['がんきゅう'], nameSource: 'supplement', nameRule: `定訳（公式PART-OF対応表 ${fma} に日本語名なし）`, side, layer: 'eye', members });
+}
+
 // ---- Z-Anatomy（CC BY-SA 4.0）から取り込んだ部品を追加（npm run build-zanatomy の結果があれば） ----
 for (const p of parts) p.source = 'bp3d';
 const ZA_PATH = path.join(ROOT, 'data/build/zanatomy.json');
@@ -368,7 +383,7 @@ fs.writeFileSync(
 
 const md = [];
 md.push('# 未収録・名称補完・重複除外の一覧', '', `自動生成: scripts/build-catalog.mjs（${new Date().toISOString().slice(0, 10)}）`, '');
-md.push(`- 収録部品: ${parts.length}（骨 ${parts.filter((p) => p.layer === 'bone').length} / 軟骨 ${parts.filter((p) => p.layer === 'cartilage').length} / 筋 ${parts.filter((p) => p.layer === 'muscle').length} / 腱・靱帯 ${parts.filter((p) => p.layer === 'tendon').length}）`);
+md.push(`- 収録部品: ${parts.length}（骨 ${parts.filter((p) => p.layer === 'bone').length} / 軟骨 ${parts.filter((p) => p.layer === 'cartilage').length} / 筋 ${parts.filter((p) => p.layer === 'muscle').length} / 腱・靱帯 ${parts.filter((p) => p.layer === 'tendon').length} / 眼球 ${parts.filter((p) => p.layer === 'eye').length}）`);
 md.push(`- 筋のグループ（部・頭をまとめて1つの筋として選択）: ${groups.length}`, '');
 md.push('## 触察で扱う主な構造のうち、公式OBJに見当たらないもの', '');
 for (const k of keyCheck.filter((k) => !k.found.length)) md.push(`- ${k.ja}（${k.en}）`);
