@@ -12,7 +12,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, dedup, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
-import { ROOT, computeOffset, makeTf, parseObj, mergeGeoms } from './lib-geom.mjs';
+import { ROOT, computeOffset, makeTf, loadBp3dGeom } from './lib-geom.mjs';
 
 const OUT = path.join(ROOT, 'public/models');
 const catalogPath = path.join(ROOT, 'data/build/catalog.json');
@@ -107,7 +107,7 @@ const geoms = new Map();
 let triTotal = 0;
 for (const p of parts) {
   // BodyParts3D: 1部品1形状 / Z-Anatomy: 筋の部分と腱の部分に分かれた形状
-  const pieces = p.source === 'zanatomy' ? zaGeom.get(p.id) : [{ tissue: p.layer === 'tendon' ? 'tendon' : 'main', ...dropStray(mergeGeoms(p.files.map((f) => parseObj(f, tf))), p) }];
+  const pieces = p.source === 'zanatomy' ? zaGeom.get(p.id) : [{ tissue: p.layer === 'tendon' ? 'tendon' : 'main', ...dropStray(loadBp3dGeom(p, tf), p) }]; // 肋骨の突き抜けを直した形（build-bp3d-fix）
   geoms.set(p.id, pieces);
   for (const q of pieces) triTotal += q.idx.length / 3;
 }

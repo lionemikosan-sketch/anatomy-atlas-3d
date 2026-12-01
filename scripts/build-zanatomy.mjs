@@ -11,7 +11,8 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { MeshBVH } from 'three-mesh-bvh';
-import { ROOT, computeOffset, makeTf, boundsToApp, parseObj, mergeGeoms, weldByPosition } from './lib-geom.mjs';
+import { ROOT, computeOffset, makeTf, boundsToApp, parseObj, mergeGeoms, weldByPosition, loadBp3dGeom } from './lib-geom.mjs';
+import { makeCollision, layerFix } from './lib-layers.mjs';
 
 const FBX = path.join(ROOT, 'data/raw/zanatomy/MuscularSystem100.fbx');
 const CATALOG = path.join(ROOT, 'data/build/catalog.json');
@@ -173,139 +174,34 @@ for (let round = 0; round < 3; round++) {
   fields.push([...vox.values()].map((a) => a.slice(0, 6).map((v) => v / a[6])));
 }
 
-// ---- 3) 層の前後関係の補正 ----
+// ---- 3) 層の前後関係の補正（lib-layers.mjs） ----
 // 2つのデータで筋の層の作り方がわずかに違うため、位置合わせ後も重なりの強い所で面が交差して表に出ることがある。
-// ・腹壁の深層（内腹斜筋・腹横筋・腹直筋・錐体筋）が BodyParts3D の外腹斜筋・大胸筋より表に出た所 → 内側へ
-// ・背部の表層（僧帽筋・広背筋）が BodyParts3D の深層の筋に埋もれた所 → 外側へ
-// 動かすのは交差している頂点だけ（最大 MAX_FIX）。移動量を隣の頂点となじませて段差を作らない
-const MAX_FIX = 0.025, MARGIN = 0.0015;
-// 直す重なりの深さの上限。これより深い所は付着部（骨に筋が付く所）か、2つのデータの作りの違いなので動かさない
-const MAX_DEPTH = { over: 0.008, under: 0.012 };
-const MAX_TOTAL = 0.012; // 1頂点あたりの移動量の上限
-function collisionBVH(bps) {
-  const pos = [], idx = [];
-  for (const bp of bps) {
-    const g = mergeGeoms(bp.files.map((f) => parseObj(f, tf)));
-    const base = pos.length / 3;
-    for (const x of g.pos) pos.push(x);
-    for (const i of g.idx) idx.push(i + base);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  return { bvh: new MeshBVH(geo), geo };
-}
+// ・腹直筋・内腹斜筋: まず肋骨・肋軟骨より外へ（腹直筋は肋軟骨の前面から起こる）、次に外腹斜筋・大胸筋より内側へ
+// ・腹横筋・錐体筋: 外腹斜筋・大胸筋より内側へ
+// ・僧帽筋・広背筋: BodyParts3D の深層の筋や肋骨より外へ
+// 相手の BodyParts3D の筋は、肋骨の突き抜けを直した形（build-bp3d-fix）を使う
+const bpGeom = (p) => loadBp3dGeom(p, tf);
 const isEn = (re) => bpParts.filter((p) => p.layer === 'muscle' && re.test(p.en));
-// 腹壁の深層より表にあるべき BodyParts3D の筋
-const ABDOMEN_COVER = collisionBVH(isEn(/^(right|left) external oblique$|part of (right|left) pectoralis major$/i));
-// 背部の表層より深くにあるべき BodyParts3D の筋（腕の筋・三角筋・大胸筋は付着部で前後が入れ替わるので除外）
-// 肋骨・肩甲骨・椎骨も含める（鎖骨・上腕骨は付着部なので除く）
-const BACK_DEEP = collisionBVH(bpParts.filter((p) => (p.layer === 'muscle' || p.layer === 'bone' || p.layer === 'cartilage') && p.files.length &&
+const ABDOMEN_COVER = makeCollision(isEn(/^(right|left) external oblique$|part of (right|left) pectoralis major$/i).map(bpGeom));
+const RIBS = makeCollision(bpParts.filter((p) => /\brib\b|costal cartilage/i.test(p.en)).map(bpGeom));
+// 背部の表層より深くにあるべきもの（腕の筋・三角筋・大胸筋は付着部で前後が入れ替わるので除外。鎖骨・上腕骨も付着部なので除く）
+const BACK_DEEP = makeCollision(bpParts.filter((p) => (p.layer === 'muscle' || p.layer === 'bone' || p.layer === 'cartilage') && p.files.length &&
   !/deltoid|pectoralis|biceps|triceps|brachialis|coracobrachialis|platysma|sternocleidomastoid|trapezius|clavicle|humerus/i.test(p.en) &&
-  (() => { const [mn, mx] = boundsToApp(p.bounds, offset); return mx[1] > 0.9 && mn[1] < 1.6 && Math.min(Math.abs(mn[0]), Math.abs(mx[0])) < 0.2 && mn[2] < 0.0; })()));
-const DEEP_ZA = /^(Internal_abdominal_oblique|Transversus_abdominis|Rectus_abdominis|Pyramidalis)/;
-const SUPERFICIAL_ZA = /^(Latissimus_dorsi|(Ascending|Transverse|Descending)_part_of_trapezius)/;
+  (() => { const [mn, mx] = boundsToApp(p.bounds, offset); return mx[1] > 0.9 && mn[1] < 1.6 && Math.min(Math.abs(mn[0]), Math.abs(mx[0])) < 0.2 && mn[2] < 0.0; })()).map(bpGeom));
+const PLAN = [
+  [/^(Rectus_abdominis|Internal_abdominal_oblique)/, [['over', RIBS, { maxDepth: 0.008, sigma: 0.012 }], ['under', ABDOMEN_COVER, { maxDepth: 0.012, sigma: 0.02 }]]],
+  [/^(Transversus_abdominis|Pyramidalis)/, [['under', ABDOMEN_COVER, { maxDepth: 0.012, sigma: 0.02 }]]],
+  [/^(Latissimus_dorsi|(Ascending|Transverse|Descending)_part_of_trapezius)/, [['over', BACK_DEEP, { maxDepth: 0.008, sigma: 0.008, xLimit: 0.17 }]]],
+];
 const fixLog = [];
-// 補正を広げる半径（膜状の筋の表裏が同じだけ動き、厚みが保たれる）。腹壁は広い板状なので広めにして凹みを作らない
-const SIGMA_FIX = { over: 0.008, under: 0.02 };
 function fixLayers(name, pts, tris) {
-  const mode = DEEP_ZA.test(name) ? 'under' : SUPERFICIAL_ZA.test(name) ? 'over' : null;
-  if (!mode) return;
-  const { bvh, geo } = mode === 'under' ? ABDOMEN_COVER : BACK_DEEP;
-  const P = geo.attributes.position, I = geo.index.array, N = geo.attributes.normal;
-  const n = pts.length / 3;
-  const orig = pts.slice();
-  const hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 };
-  const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
-  const faceNormal = (A, B, C, out) => out.subVectors(C, B).cross(B.clone().sub(A)).normalize().negate();
-  const radialOf = (x, z) => new THREE.Vector3(x, 0, z).normalize();
-  const depthMax = MAX_DEPTH[mode];
-  // 補正が必要な所を「位置と移動ベクトル」の標本として集める
-  const collect = () => {
-    const samples = [];
-    const v = new THREE.Vector3(), nq = new THREE.Vector3();
-    // (a) 取り込んだ筋の頂点が相手の面の反対側にある
-    for (let i = 0; i < n; i++) {
-      v.set(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
-      if (mode === 'over' && Math.abs(v.x) > 0.17) continue; // 上腕への付着部は除く
-      bvh.closestPointToPoint(v, hit);
-      if (hit.distance > MAX_FIX) continue;
-      const f = hit.faceIndex * 3;
-      va.fromBufferAttribute(P, I[f]); vb.fromBufferAttribute(P, I[f + 1]); vc.fromBufferAttribute(P, I[f + 2]);
-      faceNormal(va, vb, vc, nq);
-      if (nq.dot(radialOf(v.x, v.z)) < 0.2) continue; // 相手の体表側の面だけ
-      const sd = v.clone().sub(hit.point).dot(nq); // +: 相手の面より外
-      if (mode === 'under' && sd > -MARGIN && sd < depthMax) samples.push([v.x, v.y, v.z, ...nq.clone().multiplyScalar(-(sd + MARGIN)).toArray()]);
-      if (mode === 'over' && sd < MARGIN && sd > -depthMax) samples.push([v.x, v.y, v.z, ...nq.clone().multiplyScalar(MARGIN - sd).toArray()]);
-    }
-    // (b) 相手の頂点（肋骨の先端など）が取り込んだ筋の頂点の間を突き抜けている
-    const zg = new THREE.BufferGeometry();
-    zg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    zg.setIndex(tris.flatMap(([a, b, c]) => [a, b, c]));
-    const zb = new MeshBVH(zg), ZI = zg.index.array;
-    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], pts[i * 3 + k]); mx[k] = Math.max(mx[k], pts[i * 3 + k]); }
-    const q = new THREE.Vector3(), qn = new THREE.Vector3(), np = new THREE.Vector3();
-    for (let j = 0; j < P.count; j++) {
-      q.fromBufferAttribute(P, j);
-      if (q.x < mn[0] - MAX_FIX || q.x > mx[0] + MAX_FIX || q.y < mn[1] - MAX_FIX || q.y > mx[1] + MAX_FIX || q.z < mn[2] - MAX_FIX || q.z > mx[2] + MAX_FIX) continue;
-      if (mode === 'over' && Math.abs(q.x) > 0.17) continue;
-      qn.fromBufferAttribute(N, j);
-      if (qn.dot(radialOf(q.x, q.z)) < 0.2) continue; // 相手の体表側の頂点だけ
-      zb.closestPointToPoint(q, hit);
-      if (hit.distance > MAX_FIX) continue;
-      const f = hit.faceIndex * 3;
-      va.fromArray(pts, ZI[f] * 3); vb.fromArray(pts, ZI[f + 1] * 3); vc.fromArray(pts, ZI[f + 2] * 3);
-      faceNormal(va, vb, vc, np);
-      if (np.dot(radialOf(hit.point.x, hit.point.z)) < 0.2) continue; // 取り込んだ筋の体表側の面だけ
-      const sd = q.clone().sub(hit.point).dot(np); // +: 相手の頂点が取り込んだ筋より外
-      const p = hit.point;
-      if (mode === 'over' && sd > -MARGIN && sd < depthMax) samples.push([p.x, p.y, p.z, ...np.clone().multiplyScalar(sd + MARGIN).toArray()]);
-      if (mode === 'under' && sd < MARGIN && sd > -depthMax) samples.push([p.x, p.y, p.z, ...np.clone().multiplyScalar(-(MARGIN - sd)).toArray()]);
-    }
-    return samples;
-  };
-  // 標本から、なめらかな移動量の場を作って全頂点に適用（空間ハッシュで近傍だけ見る）
-  const applyField = (samples) => {
-    const sigma = SIGMA_FIX[mode], cell = sigma * 3, grid = new Map();
-    const key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
-    for (const smp of samples) { const k = key(smp[0], smp[1], smp[2]); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(smp); }
-    for (let i = 0; i < n; i++) {
-      const x = pts[i * 3], y = pts[i * 3 + 1], z = pts[i * 3 + 2];
-      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
-      let sw = 0, dx = 0, dy = 0, dz = 0;
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
-        for (const smp of grid.get(`${cx + a},${cy + b},${cz + c}`) ?? []) {
-          const r2 = (x - smp[0]) ** 2 + (y - smp[1]) ** 2 + (z - smp[2]) ** 2;
-          const w = Math.exp(-r2 / (2 * sigma * sigma));
-          sw += w; dx += w * smp[3]; dy += w * smp[4]; dz += w * smp[5];
-        }
-      }
-      if (!sw) continue;
-      const k = 1 / Math.max(1, sw);
-      pts[i * 3] += dx * k; pts[i * 3 + 1] += dy * k; pts[i * 3 + 2] += dz * k;
-    }
-    let maxMove = 0;
-    for (let i = 0; i < n; i++) { // 元の位置からの移動量を MAX_TOTAL 以内に
-      const ddx = pts[i * 3] - orig[i * 3], ddy = pts[i * 3 + 1] - orig[i * 3 + 1], ddz = pts[i * 3 + 2] - orig[i * 3 + 2];
-      const l = Math.hypot(ddx, ddy, ddz);
-      if (l > MAX_TOTAL) { const k = MAX_TOTAL / l; pts[i * 3] = orig[i * 3] + ddx * k; pts[i * 3 + 1] = orig[i * 3 + 1] + ddy * k; pts[i * 3 + 2] = orig[i * 3 + 2] + ddz * k; }
-      maxMove = Math.max(maxMove, Math.min(l, MAX_TOTAL));
-    }
-    return maxMove;
-  };
-  let first = 0, last = 0, maxMove = 0;
-  for (let it = 0; it < 5; it++) {
-    const samples = collect();
-    if (it === 0) first = samples.length;
-    last = samples.length;
-    if (!samples.length) break;
-    maxMove = applyField(samples);
+  const steps = PLAN.find(([re]) => re.test(name))?.[1] ?? [];
+  for (const [mode, col, opts] of steps) {
+    const log = layerFix(pts, tris, col, mode, { maxTotal: 0.012, ...opts });
+    const against = col === RIBS ? '肋骨・肋軟骨' : col === ABDOMEN_COVER ? '外腹斜筋・大胸筋' : '背部の深層';
+    fixLog.push({ name, mode, against, ...log });
+    console.log(`  層の補正 ${name}（${against}より${mode === 'over' ? '外' : '内'}）: 交差・突き抜け ${log.conflicts} → ${log.remaining}（最大移動 ${log.maxMove_mm}mm）`);
   }
-  last = collect().length;
-  fixLog.push({ name, mode, vertices: n, conflicts: first, remaining: last, maxMove_mm: +(maxMove * 1000).toFixed(1) });
-  console.log(`  層の補正 ${name}: 交差・突き抜け ${first} → ${last}（最大移動 ${(maxMove * 1000).toFixed(1)}mm）`);
 }
 
 // ---- 取り込む筋 ----

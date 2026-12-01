@@ -8,14 +8,15 @@
     "fetch-data": "bash scripts/fetch-bodyparts3d.sh",
     "build-catalog": "node scripts/build-catalog.mjs",
     "build-models": "node --max-old-space-size=8192 scripts/build-models.mjs",
-    "prepare-data": "npm run fetch-data && npm run fetch-zanatomy && npm run build-catalog && npm run build-zanatomy && npm run build-catalog && npm run build-models",
+    "prepare-data": "npm run fetch-data && npm run fetch-zanatomy && npm run build-catalog && npm run build-bp3d-fix && npm run build-zanatomy && npm run build-catalog && npm run build-models",
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "deploy": "bash scripts/deploy-pages.sh",
     "fetch-zanatomy": "bash scripts/fetch-zanatomy.sh",
     "build-zanatomy": "node --max-old-space-size=8192 scripts/build-zanatomy.mjs",
-    "build-icons": "node scripts/build-icons.mjs"
+    "build-icons": "node scripts/build-icons.mjs",
+    "build-bp3d-fix": "node --max-old-space-size=8192 scripts/build-bp3d-fix.mjs"
   },
   "dependencies": {
     "three": "^0.170.0",

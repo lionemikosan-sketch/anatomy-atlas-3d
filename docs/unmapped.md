@@ -318,3 +318,21 @@ Z-Anatomy 版で置き換えた BodyParts3D の部品:
 
 0 件（多くは上位概念・複合部品の名称）
 
+
+## 反対側の断片を除いた部品（build-models）
+
+左右の決まった部品で、正中から1.5cm以上反対側にだけある小さな離れた断片（全体の5%未満）を除いています。
+
+- FMA37389 Left flexor pollicis brevis: 33 頂点
+- FMA58299 Right choroid: 9 頂点
+- FMA58239 Right cornea: 10 頂点
+- FMA37388 Right flexor pollicis brevis: 33 頂点
+- FMA45858 Right iliococcygeus: 25 頂点
+- FMA45854 Right pubococcygeus: 40 頂点
+- FMA45856 Right puborectalis: 83 頂点
+- FMA46313 Right rectus capitis anterior: 6 頂点
+- FMA58271 Right sclera: 6 頂点
+- FMA8248 Right seventh costal cartilage: 3 頂点
+- FMA13408 Right sternocleidomastoid: 18 頂点
+- FMA13352 Right thyrohyoid: 15 頂点
+- FMA58839 Suspensory ligament of right lens: 6 頂点

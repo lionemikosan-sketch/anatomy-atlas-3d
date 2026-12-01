@@ -27,8 +27,8 @@
    },
    "muscle-trunk": {
     "file": "models/high/muscle-trunk.glb",
-    "bytes": 5200992,
-    "triangles": 770366,
+    "bytes": 5202392,
+    "triangles": 770284,
     "parts": 130
    },
    "skeleton-arm": {
@@ -77,8 +77,8 @@
    },
    "muscle-trunk": {
     "file": "models/low/muscle-trunk.glb",
-    "bytes": 2692736,
-    "triangles": 373276,
+    "bytes": 2693840,
+    "triangles": 373328,
     "parts": 130
    },
    "skeleton-arm": {

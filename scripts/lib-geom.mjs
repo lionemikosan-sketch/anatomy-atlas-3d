@@ -77,3 +77,18 @@ export function weldByPosition(pos, idx, eps = 1e-6) {
   }
   return { pos: out, idx: ix };
 }
+
+// ---- BodyParts3D の筋の表示用補正（肋骨の突き抜けを直す。npm run build-bp3d-fix で作成） ----
+const FIX_PATH = path.join(ROOT, 'data/build/bp3d-fix.json');
+let fixCache;
+function fixes() {
+  if (fixCache === undefined) fixCache = fs.existsSync(FIX_PATH) ? JSON.parse(fs.readFileSync(FIX_PATH, 'utf8')).parts : {};
+  return fixCache;
+}
+/** BodyParts3D の部品の形（頂点結合済み）。補正があれば適用する（useFix=false で元のまま） */
+export function loadBp3dGeom(part, tf, useFix = true) {
+  const g = mergeGeoms(part.files.map((f) => parseObj(f, tf)));
+  const fx = useFix ? fixes()[part.id] : null;
+  if (fx) for (const [i, dx, dy, dz] of fx.moves) { g.pos[i * 3] += dx; g.pos[i * 3 + 1] += dy; g.pos[i * 3 + 2] += dz; }
+  return g;
+}
