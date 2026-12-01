@@ -1,0 +1,187 @@
+{
+ "offsetMeters": {
+  "cx": 0.000010500000000007504,
+  "cz": 0.10792225000000001,
+  "zmin": -0.0728882
+ },
+ "coordinate": "X: 患者の左が+ / Y: 上 / Z: 前(腹側)が+ , 単位m",
+ "lods": {
+  "high": {
+   "muscle-arm": {
+    "file": "models/high/muscle-arm.glb",
+    "bytes": 869724,
+    "triangles": 117530,
+    "parts": 78
+   },
+   "muscle-head": {
+    "file": "models/high/muscle-head.glb",
+    "bytes": 2832288,
+    "triangles": 415568,
+    "parts": 98
+   },
+   "muscle-lower": {
+    "file": "models/high/muscle-lower.glb",
+    "bytes": 1323312,
+    "triangles": 183264,
+    "parts": 102
+   },
+   "muscle-trunk": {
+    "file": "models/high/muscle-trunk.glb",
+    "bytes": 5202392,
+    "triangles": 770284,
+    "parts": 130
+   },
+   "skeleton-arm": {
+    "file": "models/high/skeleton-arm.glb",
+    "bytes": 165596,
+    "triangles": 19284,
+    "parts": 26
+   },
+   "skeleton-head": {
+    "file": "models/high/skeleton-head.glb",
+    "bytes": 2580900,
+    "triangles": 389798,
+    "parts": 84
+   },
+   "skeleton-lower": {
+    "file": "models/high/skeleton-lower.glb",
+    "bytes": 760660,
+    "triangles": 94386,
+    "parts": 104
+   },
+   "skeleton-trunk": {
+    "file": "models/high/skeleton-trunk.glb",
+    "bytes": 2167960,
+    "triangles": 316224,
+    "parts": 84
+   }
+  },
+  "low": {
+   "muscle-arm": {
+    "file": "models/low/muscle-arm.glb",
+    "bytes": 519064,
+    "triangles": 62620,
+    "parts": 78
+   },
+   "muscle-head": {
+    "file": "models/low/muscle-head.glb",
+    "bytes": 1542492,
+    "triangles": 212304,
+    "parts": 98
+   },
+   "muscle-lower": {
+    "file": "models/low/muscle-lower.glb",
+    "bytes": 778372,
+    "triangles": 97480,
+    "parts": 102
+   },
+   "muscle-trunk": {
+    "file": "models/low/muscle-trunk.glb",
+    "bytes": 2693840,
+    "triangles": 373328,
+    "parts": 130
+   },
+   "skeleton-arm": {
+    "file": "models/low/skeleton-arm.glb",
+    "bytes": 128220,
+    "triangles": 13562,
+    "parts": 26
+   },
+   "skeleton-head": {
+    "file": "models/low/skeleton-head.glb",
+    "bytes": 1497748,
+    "triangles": 209306,
+    "parts": 84
+   },
+   "skeleton-lower": {
+    "file": "models/low/skeleton-lower.glb",
+    "bytes": 581840,
+    "triangles": 66000,
+    "parts": 104
+   },
+   "skeleton-trunk": {
+    "file": "models/low/skeleton-trunk.glb",
+    "bytes": 1337456,
+    "triangles": 184046,
+    "parts": 84
+   }
+  }
+ },
+ "chunks": [
+  "skeleton-trunk",
+  "skeleton-arm",
+  "skeleton-lower",
+  "skeleton-head",
+  "muscle-trunk",
+  "muscle-arm",
+  "muscle-lower",
+  "muscle-head"
+ ],
+ "strayFragmentsRemoved": [
+  {
+   "id": "FMA37389",
+   "en": "Left flexor pollicis brevis",
+   "vertices": 33
+  },
+  {
+   "id": "FMA58299",
+   "en": "Right choroid",
+   "vertices": 9
+  },
+  {
+   "id": "FMA58239",
+   "en": "Right cornea",
+   "vertices": 10
+  },
+  {
+   "id": "FMA37388",
+   "en": "Right flexor pollicis brevis",
+   "vertices": 33
+  },
+  {
+   "id": "FMA45858",
+   "en": "Right iliococcygeus",
+   "vertices": 25
+  },
+  {
+   "id": "FMA45854",
+   "en": "Right pubococcygeus",
+   "vertices": 40
+  },
+  {
+   "id": "FMA45856",
+   "en": "Right puborectalis",
+   "vertices": 83
+  },
+  {
+   "id": "FMA46313",
+   "en": "Right rectus capitis anterior",
+   "vertices": 6
+  },
+  {
+   "id": "FMA58271",
+   "en": "Right sclera",
+   "vertices": 6
+  },
+  {
+   "id": "FMA8248",
+   "en": "Right seventh costal cartilage",
+   "vertices": 3
+  },
+  {
+   "id": "FMA13408",
+   "en": "Right sternocleidomastoid",
+   "vertices": 18
+  },
+  {
+   "id": "FMA13352",
+   "en": "Right thyrohyoid",
+   "vertices": 15
+  },
+  {
+   "id": "FMA58839",
+   "en": "Suspensory ligament of right lens",
+   "vertices": 6
+  }
+ ]
+}
