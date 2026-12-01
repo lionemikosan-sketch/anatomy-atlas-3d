@@ -32,6 +32,8 @@ const FIXED = {
   'lateral nasal cartilage': '外側鼻軟骨',
   'major alar cartilage': '大鼻翼軟骨',
   'longus colli': '頸長筋',
+  'check ligament of medial rectus': '内側直筋制動靱帯',
+  'tendon of levator palpebrae superioris': '上眼瞼挙筋の腱',
 };
 
 /** 側性を除いた英語名(小文字)から補完名を返す。該当しなければ null */

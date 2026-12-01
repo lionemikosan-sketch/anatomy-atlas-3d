@@ -1,4 +1,4 @@
-export type Layer = 'bone' | 'cartilage' | 'muscle';
+export type Layer = 'bone' | 'cartilage' | 'muscle' | 'tendon';
 export type Side = 'R' | 'L' | 'N';
 
 export interface Part {
@@ -10,7 +10,7 @@ export interface Part {
   nameSource: 'official' | 'supplement' | 'missing';
   nameRule?: string;
   side: Side;
-  sideNote?: 'left-only-mesh' | 'right-only-mesh';
+  sideNote?: 'left-only-mesh' | 'right-only-mesh' | 'bilateral';
   layer: Layer;
   region: string;
   files: string[]; // BodyParts3D 要素ファイルID (FJxxxx)
@@ -39,6 +39,8 @@ export interface Catalog {
     oneSided: { id: string; en: string; ja: string | null; note: string }[];
     keyMissing: { ja: string; en: string }[];
     partial: { ja: string; note: string }[];
+    headerFix: { fileId: string; cid: string | null; en: string | null; elements?: string }[];
+    tendons: { id: string; en: string; ja: string | null }[];
   };
 }
 

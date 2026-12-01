@@ -59,9 +59,12 @@ function ancestors(c) {
 }
 // 複合部品定義（どの要素ファイルで構成されるか）: 照合用
 const elementOf = new Map();
+const conceptsOfFile = new Map();
 for (const [cid, , fj] of readTsv('isa_element_parts.txt')) {
   if (!elementOf.has(cid)) elementOf.set(cid, new Set());
   elementOf.get(cid).add(fj);
+  if (!conceptsOfFile.has(fj)) conceptsOfFile.set(fj, new Set());
+  conceptsOfFile.get(fj).add(cid);
 }
 
 // ---- 分類 ----
@@ -73,15 +76,20 @@ const CART_ROOT = 'FMA55107'; // cartilage organ
 const EXTRA = [
   [/^(body of sternum|manubrium)$/i, 'bone'],
   [/costal cartilage$/i, 'cartilage'],
-  [/calcaneal tendon$/i, 'muscle'],
 ];
+// 腱・靱帯・支帯・縫線・腸脛靱帯（公式OBJに収録されているもの）。眼球内の毛様体小帯は運動器ではないので除外
+const TENDON_RE = /(tendon|ligament|retinaculum|raphe|iliotibial tract|trochlea of (right |left )?superior oblique)/i;
+const TENDON_EXCLUDE = /suspensory ligament of (right |left )?lens/i;
+const MUSCULATURE = byEn.get('musculature'); // 「Set of interspinales cervicis」など筋の集合
 function layerOf(cid) {
+  if (!cid) return null;
   const a = ancestors(cid);
-  if (MUSCLE_ROOTS.some((r) => a.has(r))) return 'muscle';
+  if (MUSCLE_ROOTS.some((r) => a.has(r)) || (MUSCULATURE && a.has(MUSCULATURE))) return 'muscle';
   if (a.has(BONE_ROOT)) return 'bone';
   if (a.has(CART_ROOT)) return 'cartilage';
   const en = enOf(cid) ?? '';
   for (const [re, layer] of EXTRA) if (re.test(en)) return layer;
+  if (TENDON_RE.test(en) && !TENDON_EXCLUDE.test(en)) return 'tendon';
   return null;
 }
 
@@ -104,6 +112,24 @@ function readHeader(file) {
   };
 }
 const headers = fs.readdirSync(OBJ_DIR).filter((f) => f.endsWith('.obj')).map(readHeader);
+
+// OBJヘッダの Concept ID が空のファイルは、公式の複合部品定義(isa_element_parts.txt)で
+// そのファイルを含む最も具体的な概念（構成ファイル数が最少の概念）に対応づける
+const headerFixLog = [];
+const headerById = new Map(headers.map((h) => [h.fileId, h]));
+for (const h of headers) {
+  if (h.conceptId) continue;
+  // 同数で並んだ場合は、鏡像ファイル(FJxxxxM)のヘッダにある概念 → IS-A上でより深い概念 の順に優先
+  const twin = headerById.get(`${h.fileId}M`)?.conceptId;
+  const cands = [...(conceptsOfFile.get(h.fileId) ?? [])].sort(
+    (a, b) => elementOf.get(a).size - elementOf.get(b).size || (b === twin) - (a === twin) || ancestors(b).size - ancestors(a).size,
+  );
+  if (!cands.length) { headerFixLog.push({ fileId: h.fileId, cid: null, en: null }); continue; }
+  h.conceptId = cands[0];
+  const en = enOf(cands[0]) ?? '';
+  h.en = en.charAt(0).toUpperCase() + en.slice(1);
+  headerFixLog.push({ fileId: h.fileId, cid: h.conceptId, en: h.en, elements: [...elementOf.get(cands[0])].join(', ') });
+}
 
 // ---- 部品（概念IDごと） ----
 const sideOf = (en) => (/\bright\b/i.test(en) ? 'R' : /\bleft\b/i.test(en) ? 'L' : 'N');
@@ -139,7 +165,9 @@ for (const p of partsMap.values()) {
   p.files.sort((a, b) => (a.fileId.endsWith('M') ? 1 : 0) - (b.fileId.endsWith('M') ? 1 : 0) || a.fileId.localeCompare(b.fileId));
   const kept = [];
   for (const f of p.files) {
-    const dup = kept.find((k) => near(k, f));
+    // FJxxxx と FJxxxxM は左右の鏡像ペアなので重複扱いしない（正中近くの小さな筋は外形が近くなる）
+    const isMirror = (k) => k.fileId === `${f.fileId}M` || f.fileId === `${k.fileId}M`;
+    const dup = kept.find((k) => !isMirror(k) && near(k, f));
     if (dup) dedupLog.push({ cid: p.cid, en: p.en, removed: f.fileId, kept: dup.fileId });
     else kept.push(f);
   }
@@ -171,6 +199,11 @@ for (const p of [...partsMap.values()].sort((a, b) => a.en.localeCompare(b.en)))
     // 公式名に左右が無い部品。メッシュが正中を越えず片側だけにある場合は注記する（座標は公式データ）
     if (box.mn[0] > 5) sideNote = 'left-only-mesh';
     else if (box.mx[0] < -5) sideNote = 'right-only-mesh';
+    // 左右それぞれに独立したファイルがある（正中をまたがない）場合は「両側」
+    else if (
+      (p.files.some((f) => f.max[0] < -5) && p.files.some((f) => f.min[0] > 5)) ||
+      p.files.some((f) => p.files.some((g) => g.fileId === `${f.fileId}M`))
+    ) sideNote = 'bilateral';
   }
   // 部・頭の名称は、公式表の別名のうち「筋名の××部/頭」の完全形を優先して表示（他の別名も保持）
   let primary = name.ja[0] ?? null;
@@ -196,7 +229,7 @@ for (const p of [...partsMap.values()].sort((a, b) => a.en.localeCompare(b.en)))
   parts.push(part);
   if (name.source === 'missing') missingJa.push(part);
   if (name.source === 'supplement') supplemented.push(part);
-  if (sideNote) oneSided.push(part);
+  if (sideNote && sideNote !== 'bilateral') oneSided.push(part);
 }
 
 // ---- 筋のグループ（「X部/X頭 of 右/左 筋名」→ 1つの筋として選択） ----
@@ -300,6 +333,8 @@ fs.writeFileSync(
       missingJa: missingJa.map((p) => ({ id: p.id, en: p.en })),
       dedup: dedupLog,
       oneSided: oneSided.map((p) => ({ id: p.id, en: p.en, ja: p.ja, note: p.sideNote })),
+      headerFix: headerFixLog,
+      tendons: parts.filter((p) => p.layer === 'tendon').map((p) => ({ id: p.id, en: p.en, ja: p.ja })),
       keyMissing: keyCheck.filter((k) => !k.found.length).map((k) => ({ ja: k.ja, en: k.en })),
       partial: [{ ja: '僧帽筋', note: '公式OBJは「横行部(transverse part)」のみ。下行部・上行部は未収録' }].filter(() =>
         parts.some((p) => /transverse part of (right|left) trapezius/i.test(p.en)) && !parts.some((p) => /^(right|left) trapezius$/i.test(p.en))),
@@ -310,7 +345,7 @@ fs.writeFileSync(
 
 const md = [];
 md.push('# 未収録・名称補完・重複除外の一覧', '', `自動生成: scripts/build-catalog.mjs（${new Date().toISOString().slice(0, 10)}）`, '');
-md.push(`- 収録部品: ${parts.length}（骨 ${parts.filter((p) => p.layer === 'bone').length} / 軟骨 ${parts.filter((p) => p.layer === 'cartilage').length} / 筋 ${parts.filter((p) => p.layer === 'muscle').length}）`);
+md.push(`- 収録部品: ${parts.length}（骨 ${parts.filter((p) => p.layer === 'bone').length} / 軟骨 ${parts.filter((p) => p.layer === 'cartilage').length} / 筋 ${parts.filter((p) => p.layer === 'muscle').length} / 腱・靱帯 ${parts.filter((p) => p.layer === 'tendon').length}）`);
 md.push(`- 筋のグループ（部・頭をまとめて1つの筋として選択）: ${groups.length}`, '');
 md.push('## 触察で扱う主な構造のうち、公式OBJに見当たらないもの', '');
 for (const k of keyCheck.filter((k) => !k.found.length)) md.push(`- ${k.ja}（${k.en}）`);
@@ -323,7 +358,13 @@ if (!missingJa.length) md.push('- なし');
 for (const p of missingJa) md.push(`- ${p.id} ${p.en}`);
 md.push('', '## 重複のため除外したOBJ（同じ概念IDで外形がほぼ同一）', '');
 for (const d of dedupLog) md.push(`- ${d.cid} ${d.en}: ${d.removed} を除外（${d.kept} を使用）`);
+md.push('', '## 収録した腱・靱帯（公式OBJにあるもののみ）', '');
+for (const p of parts.filter((p) => p.layer === 'tendon')) md.push(`- ${p.id} ${p.en}（${p.ja ?? ''}）`);
+md.push('', '※ 筋の腱部分の多くは筋のOBJに含まれており、独立した腱・靱帯のOBJは上記のみ。', '');
+md.push('## OBJヘッダの Concept ID が空だったファイル（複合部品定義で対応づけ）', '');
+for (const h of headerFixLog) md.push(`- ${h.fileId} → ${h.cid ? `${h.cid} ${h.en}（構成: ${h.elements}）` : '対応なし（未使用）'}`);
 md.push('', '## 公式名に左右が無く、メッシュが片側にしか無いもの', '');
+if (!oneSided.length) md.push('- なし');
 for (const p of oneSided) md.push(`- ${p.id} ${p.en}（${p.ja ?? ''}）: ${p.sideNote === 'left-only-mesh' ? '左側' : '右側'}のみ`);
 md.push('', '## 対応表に左右つきの骨・筋名があるが、IS-A版OBJに要素ファイルが無いもの', '');
 md.push(`${noObj.length} 件（多くは上位概念・複合部品の名称）`, '');

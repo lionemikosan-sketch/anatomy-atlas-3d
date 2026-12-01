@@ -1,8 +1,8 @@
 # 未収録・名称補完・重複除外の一覧
 
-自動生成: scripts/build-catalog.mjs（2026-11-30）
+自動生成: scripts/build-catalog.mjs（2026-12-01）
 
-- 収録部品: 634（骨 202 / 軟骨 50 / 筋 382）
+- 収録部品: 675（骨 202 / 軟骨 50 / 筋 394 / 腱・靱帯 29）
 - 筋のグループ（部・頭をまとめて1つの筋として選択）: 25
 
 ## 触察で扱う主な構造のうち、公式OBJに見当たらないもの
@@ -24,6 +24,8 @@
 | FMA37397 | Abductor digiti minimi of left hand | 小指外転筋 | 定訳辞書 |
 | FMA37463 | Abductor digiti minimi of right foot | 小趾外転筋 | 定訳辞書 |
 | FMA37396 | Abductor digiti minimi of right hand | 小指外転筋 | 定訳辞書 |
+| FMA49148 | Check ligament of left medial rectus | 内側直筋制動靱帯 | 定訳辞書 |
+| FMA49147 | Check ligament of right medial rectus | 内側直筋制動靱帯 | 定訳辞書 |
 | FMA32651 | Distal phalanx of left big toe | 母趾の末節骨 | 指趾名＋指節骨 |
 | FMA32657 | Distal phalanx of left fourth toe | 第4趾の末節骨 | 指趾名＋指節骨 |
 | FMA23953 | Distal phalanx of left index finger | 示指の末節骨 | 指趾名＋指節骨 |
@@ -200,6 +202,7 @@
 | FMA12524 | Sixth cervical vertebra | 第6頸椎 | 序数＋椎骨 |
 | FMA9945 | Sixth thoracic vertebra | 第6胸椎 | 序数＋椎骨 |
 | FMA46284 | Superior oblique part of left longus colli | 頸長筋の上斜部 | 定訳辞書 |
+| FMA54159 | Tendon of right levator palpebrae superioris | 上眼瞼挙筋の腱 | 定訳辞書 |
 | FMA10037 | Tenth thoracic vertebra | 第10胸椎 | 序数＋椎骨 |
 | FMA12521 | Third cervical vertebra | 第3頸椎 | 序数＋椎骨 |
 | FMA13074 | Third lumbar vertebra | 第3腰椎 | 序数＋椎骨 |
@@ -218,6 +221,7 @@
 ## 重複のため除外したOBJ（同じ概念IDで外形がほぼ同一）
 
 - FMA46444 Left coccygeus: FJ1449M を除外（FJ2542 を使用）
+- FMA21930 External anal sphincter: FJ2548 を除外（FJ1450 を使用）
 - FMA21930 External anal sphincter: FJ1450M を除外（FJ2543 を使用）
 - FMA45859 Left iliococcygeus: FJ1453M を除外（FJ2544 を使用）
 - FMA45855 Left pubococcygeus: FJ1457M を除外（FJ2545 を使用）
@@ -225,13 +229,63 @@
 - FMA9615 Cricoid cartilage: FJ2769 を除外（FJ2440 を使用）
 - FMA52749 Hyoid bone: FJ3201 を除外（FJ2772 を使用）
 
+## 収録した腱・靱帯（公式OBJにあるもののみ）
+
+- FMA49145 Check ligament of left lateral rectus（外側直筋制動靱帯）
+- FMA49148 Check ligament of left medial rectus（内側直筋制動靱帯）
+- FMA49144 Check ligament of right lateral rectus（外側直筋制動靱帯）
+- FMA49147 Check ligament of right medial rectus（内側直筋制動靱帯）
+- FMA40121 Flexor retinaculum of left wrist（屈筋支帯［手の］）
+- FMA40120 Flexor retinaculum of right wrist（屈筋支帯［手の］）
+- FMA55227 Hyo-epiglottic ligament（舌骨喉頭蓋靱帯）
+- FMA264844 Left calcaneal tendon（踵骨腱）
+- FMA58777 Left iliotibial tract（腸脛靱帯）
+- FMA55141 Left lateral thyrohyoid ligament（外側甲状舌骨靱帯）
+- FMA44250 Left long plantar ligament（長足底靱帯）
+- FMA55620 Left pterygomandibular raphe（翼突下顎縫線）
+- FMA72311 Left stylohyoid ligament（茎突舌骨靱帯）
+- FMA55246 Left vocal ligament（声帯靱帯）
+- FMA55237 Median cricothyroid ligament（正中輪状甲状靱帯）
+- FMA55138 Median thyrohyoid ligament（正中甲状舌骨靱帯）
+- FMA55077 Pharyngeal raphe（咽頭縫線）
+- FMA258847 Right calcaneal tendon（踵骨腱）
+- FMA58776 Right iliotibial tract（腸脛靱帯）
+- FMA258850 Right intermediate tendon（中間腱）
+- FMA55140 Right lateral thyrohyoid ligament（外側甲状舌骨靱帯）
+- FMA44249 Right long plantar ligament（長足底靱帯）
+- FMA55619 Right pterygomandibular raphe（翼突下顎縫線）
+- FMA72309 Right stylohyoid ligament（茎突舌骨靱帯）
+- FMA55245 Right vocal ligament（声帯靱帯）
+- FMA54159 Tendon of right levator palpebrae superioris（上眼瞼挙筋の腱）
+- FMA55230 Thyro-epiglottic ligament（甲状喉頭蓋靱帯）
+- FMA49068 Trochlea of left superior oblique（上斜筋の滑車）
+- FMA49067 Trochlea of right superior oblique（上斜筋の滑車）
+
+※ 筋の腱部分の多くは筋のOBJに含まれており、独立した腱・靱帯のOBJは上記のみ。
+
+## OBJヘッダの Concept ID が空だったファイル（複合部品定義で対応づけ）
+
+- FJ1450 → FMA21930 External anal sphincter（構成: FJ1450, FJ1450M, FJ2543, FJ2548）
+- FJ1451 → FMA9756 External intercostal muscle（構成: FJ1451, FJ1451M）
+- FJ1454 → FMA9758 Innermost intercostal muscle（構成: FJ1454, FJ1454M）
+- FJ1455 → FMA9757 Internal intercostal muscle（構成: FJ1455, FJ1455M）
+- FJ1465 → FMA46442 Tendinous arch of levator ani（構成: FJ1465, FJ1465M, FJ2552, FJ2553）
+- FJ1525 → FMA23083 Thoracic rotator（構成: FJ1525, FJ1525M）
+- FJ1543 → FMA77179 Spinalis（構成: FJ1543, FJ1543M, FJ1544, FJ1544M）
+- FJ1547 → FMA22850 Lateral lumbar intertransversarius（構成: FJ1547, FJ1547M）
+- FJ1548 → FMA22851 Medial lumbar intertransversarius（構成: FJ1548, FJ1548M）
+- FJ1549 → FMA71442 Set of anterior cervical intertransversarii（構成: FJ1549, FJ1549M）
+- FJ1550 → FMA71307 Set of interspinales lumborum（構成: FJ1550, FJ1550M）
+- FJ1552 → FMA71309 Set of interspinales cervicis（構成: FJ1552, FJ1552M）
+- FJ1553 → FMA71443 Set of posterior cervical intertransversarii（構成: FJ1553, FJ1553M）
+- FJ1656 → FMA50544 Anterior inferior cerebellar artery（構成: FJ1656, FJ1656M）
+- FJ1664 → FMA77439 Artery of central sulcus（構成: FJ1664, FJ1664M, FJ1665, FJ1665M）
+- FJ1665 → FMA77439 Artery of central sulcus（構成: FJ1664, FJ1664M, FJ1665, FJ1665M）
+- FJ1719 → FMA71502 Set of posterior temporal branches of lateral occipital artery（構成: FJ1719, FJ1719M）
+
 ## 公式名に左右が無く、メッシュが片側にしか無いもの
 
-- FMA9756 External intercostal muscle（外肋間筋）: 左側のみ
-- FMA9758 Innermost intercostal muscle（最内肋間筋）: 左側のみ
-- FMA9757 Internal intercostal muscle（内肋間筋）: 左側のみ
-- FMA22850 Lateral lumbar intertransversarius（腰外側横突間筋）: 左側のみ
-- FMA22851 Medial lumbar intertransversarius（腰内側横突間筋）: 左側のみ
+- なし
 
 ## 対応表に左右つきの骨・筋名があるが、IS-A版OBJに要素ファイルが無いもの
 

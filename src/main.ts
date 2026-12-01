@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Catalog, Layer, Manifest, Part, Unit } from './types';
 import { buildSearchIndex, search } from './search';
@@ -16,29 +21,59 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const isSmall = () => window.matchMedia('(max-width: 760px)').matches;
 
 // ---------------- 色 ----------------
-const COLORS: Record<Layer, number> = { bone: 0xe3d6b8, cartilage: 0xc9d3da, muscle: 0xb5483f };
-const materials: Record<Layer, THREE.MeshStandardMaterial> = {
-  bone: new THREE.MeshStandardMaterial({ color: COLORS.bone, roughness: 0.72, metalness: 0 }),
-  cartilage: new THREE.MeshStandardMaterial({ color: COLORS.cartilage, roughness: 0.6, metalness: 0 }),
-  muscle: new THREE.MeshStandardMaterial({ color: COLORS.muscle, roughness: 0.58, metalness: 0 }),
+const COLORS: Record<Layer, number> = { bone: 0xe6d9bb, cartilage: 0xaec7d8, muscle: 0x9e342d, tendon: 0xe6e4da };
+const MAT_PARAMS: Record<Layer, THREE.MeshStandardMaterialParameters> = {
+  bone: { roughness: 0.7, metalness: 0 },
+  cartilage: { roughness: 0.45, metalness: 0 },
+  muscle: { roughness: 0.55, metalness: 0 },
+  tendon: { roughness: 0.38, metalness: 0 }, // 腱・靱帯は光沢のある白
 };
+// 隣り合う筋の境目が分かるよう、部品ごとに明るさ・色味をわずかに変える（IDから決まるので毎回同じ）
+const partMaterials = new Map<string, THREE.MeshStandardMaterial>();
+function hash01(s: string, salt: number) {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 10000) / 10000;
+}
+function materialFor(id: string, layer: Layer) {
+  let m = partMaterials.get(id);
+  if (!m) {
+    const c = new THREE.Color(COLORS[layer]);
+    if (layer === 'muscle') c.offsetHSL((hash01(id, 1) - 0.5) * 0.025, (hash01(id, 2) - 0.5) * 0.12, (hash01(id, 3) - 0.5) * 0.09);
+    else if (layer === 'bone') c.offsetHSL(0, 0, (hash01(id, 3) - 0.5) * 0.04);
+    m = new THREE.MeshStandardMaterial({ color: c, ...MAT_PARAMS[layer] });
+    partMaterials.set(id, m);
+  }
+  return m;
+}
 const selectedMaterial = new THREE.MeshStandardMaterial({ color: 0xff8c1a, emissive: 0x7a3300, emissiveIntensity: 0.35, roughness: 0.5 });
 
 // ---------------- three.js ----------------
 const canvas = $<HTMLCanvasElement>('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const coarseDevice = window.matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 700;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarseDevice ? 1.75 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf4f5f7);
+// 室内の柔らかい環境光（面の向きによる明暗がなめらかに出て、立体感が増す）
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.38;
 const camera = new THREE.PerspectiveCamera(32, 1, 0.01, 50);
 scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b2a8, 1.6));
-const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
-keyLight.position.set(0.6, 0.9, 0.4);
-camera.add(keyLight);
-camera.add(keyLight.target);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8f8478, 0.55));
+// カメラに追従するライト: 左上からの主光源＋後方からの輪郭光
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.75);
+keyLight.position.set(-0.5, 0.9, 0.35);
+camera.add(keyLight, keyLight.target);
 keyLight.target.position.set(0, 0, -1);
+const rimLight = new THREE.DirectionalLight(0xfff4ea, 0.8);
+rimLight.position.set(0.6, 0.4, -1.2);
+camera.add(rimLight, rimLight.target);
+rimLight.target.position.set(0, 0, -1);
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -54,12 +89,30 @@ controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, R
 const root = new THREE.Group();
 scene.add(root);
 
+// ---------------- 陰影強調（アンビエントオクルージョン） ----------------
+// 筋と筋の境目や奥まった所を暗くして、重なり・厚みを分かりやすくする
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, 1, 1);
+gtao.updateGtaoMaterial({ radius: 0.035, distanceExponent: 1.4, thickness: 1.2, scale: 1.25, samples: 16 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+gtao.blendIntensity = 1.0;
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+const params0 = new URLSearchParams(location.search);
+let aoOn = params0.get('ao') ? params0.get('ao') === '1' : !coarseDevice;
+let needsRender = true;
+const requestRender = () => (needsRender = true);
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   if (!w || !h) return; // 非表示タブなどで0になる場合は無視
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  requestRender();
   if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) resetView(false);
 }
 window.addEventListener('resize', resize);
@@ -71,12 +124,13 @@ const parts = new Map<string, Part>();
 const units = new Map<string, Unit>();
 const meshes = new Map<string, THREE.Mesh>();
 const sideJa = (u: { side: string }) => (u.side === 'R' ? '右' : u.side === 'L' ? '左' : '');
+const LAYER_JA: Record<Layer, string> = { bone: '骨', cartilage: '軟骨', muscle: '筋', tendon: '腱・靱帯' };
 
 // ---------------- 状態 ----------------
-interface Snapshot { removed: string[]; layers: { skeleton: boolean; muscle: boolean } }
+interface Snapshot { removed: string[]; layers: { skeleton: boolean; muscle: boolean; tendon: boolean } }
 const state = {
   removed: [] as string[], // 外したユニットID（外した順）
-  layers: { skeleton: true, muscle: true },
+  layers: { skeleton: true, muscle: true, tendon: true },
   selected: null as string | null,
   isolate: null as null | { unitId: string; camPos: THREE.Vector3; target: THREE.Vector3; selected: string | null },
 };
@@ -91,7 +145,7 @@ function hiddenParts(): Set<string> {
   for (const uid of state.removed) for (const m of units.get(uid)?.members ?? []) s.add(m);
   return s;
 }
-const layerOn = (l: Layer) => (l === 'muscle' ? state.layers.muscle : state.layers.skeleton);
+const layerOn = (l: Layer) => (l === 'muscle' ? state.layers.muscle : l === 'tendon' ? state.layers.tendon : state.layers.skeleton);
 
 function applyVisibility() {
   const hidden = hiddenParts();
@@ -100,8 +154,9 @@ function applyVisibility() {
   for (const [id, mesh] of meshes) {
     const p = parts.get(id)!;
     mesh.visible = iso ? iso.has(id) : layerOn(p.layer) && !hidden.has(id);
-    mesh.material = sel?.has(id) ? selectedMaterial : materials[p.layer];
+    mesh.material = sel?.has(id) ? selectedMaterial : materialFor(id, p.layer);
   }
+  requestRender();
   renderUI();
 }
 
@@ -248,8 +303,10 @@ function select(unitId: string | null, opts: { focus?: boolean } = {}) {
   if (unitId) {
     const u = units.get(unitId)!;
     if (!state.isolate && !layerOn(u.layer)) {
-      if (u.layer === 'muscle') state.layers.muscle = true; else state.layers.skeleton = true;
-      toast(`${u.layer === 'muscle' ? '筋肉' : '骨格'}の表示をオンにしました`);
+      if (u.layer === 'muscle') state.layers.muscle = true;
+      else if (u.layer === 'tendon') state.layers.tendon = true;
+      else state.layers.skeleton = true;
+      toast(`${u.layer === 'muscle' ? '筋肉' : u.layer === 'tendon' ? '腱・靱帯' : '骨格'}の表示をオンにしました`);
     }
     if (opts.focus) focusUnit(u);
   }
@@ -280,9 +337,9 @@ function undo() {
 }
 function resetAll() {
   if (state.isolate) exitIsolate(false);
-  if (state.removed.length || !state.layers.muscle || !state.layers.skeleton) pushUndo();
+  if (state.removed.length || !state.layers.muscle || !state.layers.skeleton || !state.layers.tendon) pushUndo();
   state.removed = [];
-  state.layers = { skeleton: true, muscle: true };
+  state.layers = { skeleton: true, muscle: true, tendon: true };
   state.selected = null;
   applyVisibility();
   resetView();
@@ -364,15 +421,16 @@ function renderInfo() {
   infoBody.hidden = false; infoEmpty.hidden = true;
   const sideEl = $('info-side');
   const sl = sideLabel(u);
-  sideEl.textContent = sl || (u.part?.sideNote ? '片側' : '正中');
+  const note = u.part?.sideNote;
+  sideEl.textContent = sl || (note === 'bilateral' ? '両側' : note ? '片側' : '正中');
   sideEl.className = `side${sl ? '' : ' none'}`;
-  sideEl.title = sl ? `${sl}側` : u.part?.sideNote ? '公式名に左右の区別なし（メッシュは片側のみ収録）' : '公式名に左右の区別なし';
+  sideEl.title = sl ? `${sl}側` : note === 'bilateral' ? '公式名に左右の区別なし（左右両側をまとめて1部品）' : note ? '公式名に左右の区別なし（メッシュは片側のみ収録）' : '公式名に左右の区別なし';
   const nameEl = $('info-name');
   nameEl.textContent = `${sl ? sl + ' ' : ''}${u.ja}`;
   if (u.supplemented) nameEl.insertAdjacentHTML('beforeend', '<span class="badge supp" title="公式対応表に日本語名が無いため定訳で補完">名称補完</span>');
   if (state.removed.includes(u.id)) nameEl.insertAdjacentHTML('beforeend', '<span class="badge removed">外し中</span>');
   const alt = u.part?.jaAlt.length ? ` ／ 別名: ${u.part.jaAlt.join('、')}` : '';
-  const layerJa = u.layer === 'muscle' ? '筋' : u.layer === 'bone' ? '骨' : '軟骨';
+  const layerJa = LAYER_JA[u.layer];
   $('info-sub').textContent = `${u.en} ・ ${layerJa} ・ ${u.kind === 'group' ? `構成 ${u.members.length}部位` : `ID ${u.id}`}${alt}`;
   // グループの構成部位
   const mem = $('info-members');
@@ -430,6 +488,7 @@ function renderUI() {
   renderRemoved();
   $<HTMLInputElement>('layer-skeleton').checked = state.layers.skeleton;
   $<HTMLInputElement>('layer-muscle').checked = state.layers.muscle;
+  $<HTMLInputElement>('layer-tendon').checked = state.layers.tendon;
   $<HTMLButtonElement>('btn-undo').disabled = undoStack.length === 0 || !!state.isolate;
   const banner = $('isolate-banner');
   banner.hidden = !state.isolate;
@@ -437,7 +496,7 @@ function renderUI() {
     const u = units.get(state.isolate.unitId)!;
     $('isolate-name').textContent = `${sideJa(u) ? sideJa(u) + ' ' : ''}${u.ja}`;
   }
-  for (const id of ['layer-skeleton', 'layer-muscle']) $<HTMLInputElement>(id).disabled = !!state.isolate;
+  for (const id of ['layer-skeleton', 'layer-muscle', 'layer-tendon']) $<HTMLInputElement>(id).disabled = !!state.isolate;
 }
 
 let toastTimer = 0;
@@ -469,6 +528,10 @@ $('btn-exit-isolate').onclick = () => exitIsolate();
 $('btn-focus').onclick = () => { const uid = state.isolate?.unitId ?? state.selected; if (uid) focusUnit(units.get(uid)!); };
 $<HTMLInputElement>('layer-skeleton').onchange = (e) => { pushUndo(); state.layers.skeleton = (e.target as HTMLInputElement).checked; applyVisibility(); };
 $<HTMLInputElement>('layer-muscle').onchange = (e) => { pushUndo(); state.layers.muscle = (e.target as HTMLInputElement).checked; applyVisibility(); };
+$<HTMLInputElement>('layer-tendon').onchange = (e) => { pushUndo(); state.layers.tendon = (e.target as HTMLInputElement).checked; applyVisibility(); };
+const aoBox = $<HTMLInputElement>('opt-ao');
+aoBox.checked = aoOn;
+aoBox.onchange = () => { aoOn = aoBox.checked; requestRender(); };
 document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => (b.onclick = () => setViewDir(b.dataset.view as 'front')));
 $('btn-credits').onclick = () => $<HTMLDialogElement>('dlg-credits').showModal();
 $('btn-unmapped').onclick = () => $<HTMLDialogElement>('dlg-unmapped').showModal();
@@ -512,7 +575,7 @@ function renderResults() {
     n.style.cssText = 'flex:1;min-width:0';
     const tag = document.createElement('span');
     tag.className = 'tag';
-    tag.textContent = u.layer === 'muscle' ? '筋' : u.layer === 'bone' ? '骨' : '軟骨';
+    tag.textContent = LAYER_JA[u.layer];
     const sub = document.createElement('span');
     sub.className = 'sub';
     const bits = [parent ? `${parent.ja}の一部` : '', state.removed.includes(u.id) ? '外し中' : '', isSmall() ? '' : u.en].filter(Boolean);
@@ -548,15 +611,22 @@ function renderUnmapped() {
   const nB = catalog.parts.filter((p) => p.layer === 'bone').length;
   const nC = catalog.parts.filter((p) => p.layer === 'cartilage').length;
   const nM = catalog.parts.filter((p) => p.layer === 'muscle').length;
+  const nT = catalog.parts.filter((p) => p.layer === 'tendon').length;
   const html: string[] = [];
-  html.push(`<p>収録: 骨 ${nB}・軟骨 ${nC}・筋 ${nM}（計 ${catalog.parts.length} 部品）。公式データで対応が確認できないものは推測で補っていません。</p>`);
+  html.push(`<p>収録: 骨 ${nB}・軟骨 ${nC}・筋 ${nM}・腱/靱帯 ${nT}（計 ${catalog.parts.length} 部品）。公式データで対応が確認できないものは推測で補っていません。</p>`);
   html.push('<h3>触察で扱う主な構造のうち、公式OBJ（IS-A版）に無いもの</h3><ul>');
   for (const k of r.keyMissing) html.push(`<li>${esc(k.ja)}（${esc(k.en)}）</li>`);
   for (const k of r.partial) html.push(`<li>${esc(k.ja)}: ${esc(k.note)}</li>`);
   html.push('</ul>');
-  html.push('<h3>公式名に左右が無く、メッシュが片側のみのもの</h3><ul>');
-  for (const p of r.oneSided) html.push(`<li>${esc(p.ja ?? p.en)}（${esc(p.en)}）: ${p.note === 'left-only-mesh' ? '左側' : '右側'}のみ</li>`);
+  html.push(`<h3>収録している腱・靱帯（${r.tendons.length}）</h3><p>公式OBJに独立した部品として収録されているものだけです。多くの筋の腱は筋の形状に含まれています。</p><ul>`);
+  const seen = new Set<string>();
+  for (const t of r.tendons) { const k = t.ja ?? t.en; if (!seen.has(k)) { seen.add(k); html.push(`<li>${esc(k)}</li>`); } }
   html.push('</ul>');
+  if (r.oneSided.length) {
+    html.push('<h3>公式名に左右が無く、メッシュが片側のみのもの</h3><ul>');
+    for (const p of r.oneSided) html.push(`<li>${esc(p.ja ?? p.en)}（${esc(p.en)}）: ${p.note === 'left-only-mesh' ? '左側' : '右側'}のみ</li>`);
+    html.push('</ul>');
+  }
   html.push(`<details><summary>名称補完 ${r.supplemented.length}件（公式対応表に日本語名が無く、定訳で表示名を補ったもの）</summary><table><tr><th>モデルID</th><th>英語名（公式）</th><th>表示名</th><th>規則</th></tr>`);
   for (const s of r.supplemented) html.push(`<tr><td>${s.id}</td><td>${esc(s.en)}</td><td>${esc(s.ja)}</td><td>${esc(s.rule)}</td></tr>`);
   html.push('</table></details>');
@@ -578,11 +648,17 @@ function tick(now: number) {
     controls.target.lerpVectors(anim.fromTgt, anim.toTgt, k);
     if (t >= 1) anim.active = false;
   }
-  controls.update();
-  renderer.render(scene, camera);
+  // 変化があったときだけ描画（スマホの電池・発熱対策）
+  if (controls.update() || anim.active) needsRender = true;
+  if (needsRender) {
+    needsRender = false;
+    if (aoOn) composer.render();
+    else renderer.render(scene, camera);
+  }
   requestAnimationFrame(tick);
 }
 controls.addEventListener('start', () => (anim.active = false));
+controls.addEventListener('change', requestRender);
 
 if (!isSmall()) setDrawer(true);
 resetView(false);
