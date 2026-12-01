@@ -2,17 +2,43 @@
 
 自動生成: scripts/build-catalog.mjs（2026-12-01）
 
-- 収録部品: 675（骨 202 / 軟骨 50 / 筋 394 / 腱・靱帯 29）
-- 筋のグループ（部・頭をまとめて1つの筋として選択）: 25
+- 収録部品: 690（骨 202 / 軟骨 50 / 筋 408 / 腱・靱帯 30）
+- 筋のグループ（部・頭をまとめて1つの筋として選択）: 27
 
 ## 触察で扱う主な構造のうち、公式OBJに見当たらないもの
 
-- 広背筋（latissimus dorsi）
-- 腹直筋（rectus abdominis）
-- 内腹斜筋（internal oblique）
-- 腹横筋（transversus abdominis）
 - 尾骨（coccyx）
-- 僧帽筋: 公式OBJ（IS-A版）には「横行部」のみ。下行部・上行部は未収録
+
+## Z-Anatomy（CC BY-SA 4.0）から追加した構造
+
+出典: Z-Anatomy MuscularSystem100.fbx (https://github.com/LluisV/Z-Anatomy, CC BY-SA 4.0)
+
+位置合わせ: 共通の筋 164 組を目印にアフィン変換＋局所補正。共通の筋の表面距離 中央値 1.4mm / 90% 4.3mm（アフィンのみでは 2.7mm / 8.3mm）
+
+- 広背筋（Right latissimus dorsi）← Latissimus_dorsi_muscler
+- 腹直筋（Right rectus abdominis）← Rectus_abdominis_muscler
+- 内腹斜筋（Right internal oblique）← Internal_abdominal_oblique_muscler
+- 腹横筋（Right transversus abdominis）← Transversus_abdominis_muscler
+- 錐体筋（Right pyramidalis）← Pyramidalis_muscler
+- 僧帽筋の下行部（Descending part of right trapezius）← Ascending_part_of_trapezius_muscler（名称は高さで判定）
+- 僧帽筋の横行部（Transverse part of right trapezius）← Transverse_part_of_trapezius_muscler（名称は高さで判定）
+- 僧帽筋の上行部（Ascending part of right trapezius）← Descending_part_of_trapezius_muscler（名称は高さで判定）
+- 広背筋（Left latissimus dorsi）← Latissimus_dorsi_musclel
+- 腹直筋（Left rectus abdominis）← Rectus_abdominis_musclel
+- 内腹斜筋（Left internal oblique）← Internal_abdominal_oblique_musclel
+- 腹横筋（Left transversus abdominis）← Transversus_abdominis_musclel
+- 錐体筋（Left pyramidalis）← Pyramidalis_musclel
+- 僧帽筋の下行部（Descending part of left trapezius）← Ascending_part_of_trapezius_musclel（名称は高さで判定）
+- 僧帽筋の横行部（Transverse part of left trapezius）← Transverse_part_of_trapezius_musclel（名称は高さで判定）
+- 僧帽筋の上行部（Ascending part of left trapezius）← Descending_part_of_trapezius_musclel（名称は高さで判定）
+- 白線（Linea alba）← Linea_alba
+
+僧帽筋の3部は、Z-Anatomy のオブジェクト名（Ascending/Descending）と公式対応表の和名がいずれも解剖学用語(TA)の定義（下行部＝上部線維、上行部＝下部線維）と食い違うため、各部の高さで上・中・下部を判定して TA の名称で表示しています。
+
+Z-Anatomy 版で置き換えた BodyParts3D の部品:
+
+- FMA33584 Transverse part of right trapezius（僧帽筋の横行部）
+- FMA33585 Transverse part of left trapezius（僧帽筋の横行部）
 
 ## 日本語名を補完したもの（公式対応表に日本語名なし）
 
@@ -260,6 +286,7 @@
 - FMA55230 Thyro-epiglottic ligament（甲状喉頭蓋靱帯）
 - FMA49068 Trochlea of left superior oblique（上斜筋の滑車）
 - FMA49067 Trochlea of right superior oblique（上斜筋の滑車）
+- ZA-Linea_alba Linea alba（白線）
 
 ※ 筋の腱部分の多くは筋のOBJに含まれており、独立した腱・靱帯のOBJは上記のみ。
 

@@ -122,7 +122,9 @@ resize();
 let catalog: Catalog;
 const parts = new Map<string, Part>();
 const units = new Map<string, Unit>();
-const meshes = new Map<string, THREE.Mesh>();
+// 部品ID → 形状（BodyParts3D は1つ、Z-Anatomy の筋は「筋の部分」と「腱の部分」の2つ）
+const meshes = new Map<string, THREE.Mesh[]>();
+const allMeshes = () => [...meshes.values()].flat();
 const sideJa = (u: { side: string }) => (u.side === 'R' ? '右' : u.side === 'L' ? '左' : '');
 const LAYER_JA: Record<Layer, string> = { bone: '骨', cartilage: '軟骨', muscle: '筋', tendon: '腱・靱帯' };
 
@@ -151,10 +153,15 @@ function applyVisibility() {
   const hidden = hiddenParts();
   const iso = state.isolate ? new Set(units.get(state.isolate.unitId)!.members) : null;
   const sel = state.selected ? new Set(units.get(state.selected)!.members) : null;
-  for (const [id, mesh] of meshes) {
+  for (const [id, list] of meshes) {
     const p = parts.get(id)!;
-    mesh.visible = iso ? iso.has(id) : layerOn(p.layer) && !hidden.has(id);
-    mesh.material = sel?.has(id) ? selectedMaterial : materialFor(id, p.layer);
+    const visible = iso ? iso.has(id) : layerOn(p.layer) && !hidden.has(id);
+    for (const mesh of list) {
+      mesh.visible = visible;
+      // 筋の中の腱の部分（腹直筋の腱画など）は腱の色で表示
+      const tendonPiece = mesh.userData.tissue === 'tendon' && p.layer !== 'tendon';
+      mesh.material = sel?.has(id) ? selectedMaterial : tendonPiece ? materialFor(`${id}#tendon`, 'tendon') : materialFor(id, p.layer);
+    }
   }
   requestRender();
   renderUI();
@@ -198,8 +205,7 @@ function unitBox(unit: Unit): THREE.Box3 | null {
   const box = new THREE.Box3();
   let any = false;
   for (const id of unit.members) {
-    const m = meshes.get(id);
-    if (m) { box.expandByObject(m); any = true; }
+    for (const m of meshes.get(id) ?? []) { box.expandByObject(m); any = true; }
   }
   return any ? box : null;
 }
@@ -238,13 +244,15 @@ async function loadAll() {
   for (const g of cat.groups) {
     units.set(g.id, {
       id: g.id, kind: 'group', ja: g.ja ?? g.en, en: g.en, side: g.side, layer: g.layer, members: g.members,
-      supplemented: g.nameSource === 'supplement' || g.nameSource === 'missing', group: g,
+      supplemented: g.source !== 'zanatomy' && (g.nameSource === 'supplement' || g.nameSource === 'missing'), group: g,
+      zanatomy: g.source === 'zanatomy',
     });
   }
   for (const p of cat.parts) {
     units.set(p.id, {
       id: p.id, kind: 'part', ja: p.ja ?? p.en, en: p.en, side: p.side, layer: p.layer, members: [p.id],
-      supplemented: p.nameSource !== 'official', part: p,
+      supplemented: p.source !== 'zanatomy' && p.nameSource !== 'official', part: p,
+      zanatomy: p.source === 'zanatomy',
     });
   }
   buildSearchIndex([...units.values()]);
@@ -270,11 +278,14 @@ async function loadAll() {
       gltf.scene.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        const id = (mesh.userData.partId as string) ?? mesh.name;
+        // 形状が複数ある部品は、ノード（親）に部品IDが付いている
+        const id = (mesh.userData.partId ?? mesh.parent?.userData.partId ?? mesh.name) as string;
         if (!parts.has(id)) return;
-        mesh.name = id;
+        mesh.userData.partId = id;
+        mesh.userData.tissue = mesh.geometry.userData.tissue;
         mesh.geometry.computeBoundsTree();
-        meshes.set(id, mesh);
+        if (!meshes.has(id)) meshes.set(id, []);
+        meshes.get(id)!.push(mesh);
       });
       root.add(gltf.scene);
       done += files[chunk].bytes;
@@ -392,9 +403,9 @@ function pick(x: number, y: number): string | null {
   const rect = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
-  const visible = [...meshes.values()].filter((m) => m.visible);
+  const visible = allMeshes().filter((m) => m.visible);
   const hit = raycaster.intersectObjects(visible, false)[0];
-  return hit ? hit.object.name : null;
+  return hit ? (hit.object.userData.partId as string) : null;
 }
 function handleTap(x: number, y: number) {
   const id = pick(x, y);
@@ -428,10 +439,13 @@ function renderInfo() {
   const nameEl = $('info-name');
   nameEl.textContent = `${sl ? sl + ' ' : ''}${u.ja}`;
   if (u.supplemented) nameEl.insertAdjacentHTML('beforeend', '<span class="badge supp" title="公式対応表に日本語名が無いため定訳で補完">名称補完</span>');
+  if (u.zanatomy) nameEl.insertAdjacentHTML('beforeend', '<span class="badge za" title="BodyParts3D に無いため Z-Anatomy（CC BY-SA 4.0）から追加した構造">Z-Anatomy</span>');
   if (state.removed.includes(u.id)) nameEl.insertAdjacentHTML('beforeend', '<span class="badge removed">外し中</span>');
   const alt = u.part?.jaAlt.length ? ` ／ 別名: ${u.part.jaAlt.join('、')}` : '';
   const layerJa = LAYER_JA[u.layer];
-  $('info-sub').textContent = `${u.en} ・ ${layerJa} ・ ${u.kind === 'group' ? `構成 ${u.members.length}部位` : `ID ${u.id}`}${alt}`;
+  const tendonNote = u.part?.tendonJa ? ` ・ 白い部分は${u.part.tendonJa}` : u.zanatomy && u.layer === 'muscle' && u.part?.tissues?.includes('tendon') ? ' ・ 白い部分は腱' : '';
+  const idText = u.kind === 'group' ? `構成 ${u.members.length}部位` : u.zanatomy ? '出典 Z-Anatomy' : `ID ${u.id}`;
+  $('info-sub').textContent = `${u.en} ・ ${layerJa} ・ ${idText}${alt}${tendonNote}`;
   // グループの構成部位
   const mem = $('info-members');
   mem.innerHTML = '';
@@ -618,6 +632,14 @@ function renderUnmapped() {
   for (const k of r.keyMissing) html.push(`<li>${esc(k.ja)}（${esc(k.en)}）</li>`);
   for (const k of r.partial) html.push(`<li>${esc(k.ja)}: ${esc(k.note)}</li>`);
   html.push('</ul>');
+  if (r.zanatomy) {
+    const st = r.zanatomy.fit.stats;
+    html.push(`<h3>Z-Anatomy（CC BY-SA 4.0）から追加した構造</h3><p>BodyParts3D に無いため追加しました。画面では「Z-Anatomy」と表示します。両方にある体幹の筋 ${r.zanatomy.fit.landmarkPairs} 組を目印に位置を合わせ、共通の筋の表面のずれは中央値 ${st[st.length - 1].median_mm}mm（90% が ${st[st.length - 1].p90_mm}mm 以内）です。</p><ul>`);
+    const seenZa = new Set<string>();
+    for (const p of r.zanatomy.parts) { if (!seenZa.has(p.ja)) { seenZa.add(p.ja); html.push(`<li>${esc(p.ja)}</li>`); } }
+    html.push('</ul><p>僧帽筋の3部は、Z-Anatomy の名前と公式対応表の和名がいずれも解剖学用語（下行部＝上部線維、上行部＝下部線維）と食い違うため、各部の高さで判定して表示しています。</p>');
+    if (r.replaced.length) html.push(`<p>Z-Anatomy 版に置き換えた BodyParts3D の部品: ${r.replaced.map((x) => esc(x.ja ?? x.en)).join('、')}</p>`);
+  }
   html.push(`<h3>収録している腱・靱帯（${r.tendons.length}）</h3><p>公式OBJに独立した部品として収録されているものだけです。多くの筋の腱は筋の形状に含まれています。</p><ul>`);
   const seen = new Set<string>();
   for (const t of r.tendons) { const k = t.ja ?? t.en; if (!seen.has(k)) { seen.add(k); html.push(`<li>${esc(k)}</li>`); } }

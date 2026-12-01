@@ -276,6 +276,27 @@ for (const g of groupMap.values()) {
   });
 }
 
+// ---- Z-Anatomy（CC BY-SA 4.0）から取り込んだ部品を追加（npm run build-zanatomy の結果があれば） ----
+for (const p of parts) p.source = 'bp3d';
+const ZA_PATH = path.join(ROOT, 'data/build/zanatomy.json');
+let zaInfo = null;
+const replaced = [];
+if (fs.existsSync(ZA_PATH)) {
+  const za = JSON.parse(fs.readFileSync(ZA_PATH, 'utf8'));
+  // Z-Anatomy 版で置き換える BodyParts3D の部品を外す（重なって二重に表示されるのを防ぐ）
+  for (const en of za.replaces) {
+    const i = parts.findIndex((p) => p.en.toLowerCase() === en);
+    if (i >= 0) { replaced.push({ id: parts[i].id, en: parts[i].en, ja: parts[i].ja }); parts.splice(i, 1); }
+  }
+  for (const zp of za.parts) {
+    const { pieces, appBounds, ...meta } = zp;
+    parts.push({ ...meta, files: [], bounds: null, appBounds, tissues: pieces.map((q) => q.tissue) });
+  }
+  groups.push(...za.groups);
+  zaInfo = { source: za.source, fit: za.fit, parts: za.parts.map((p) => ({ id: p.id, ja: p.ja, en: p.en, zaName: p.zaName, rule: p.nameRule })) };
+  console.log(`Z-Anatomy: ${za.parts.length} 部品を追加、${replaced.length} 部品を置き換え`);
+}
+
 // ---- 触察でよく扱う構造の収録チェック（英語名の部分一致で確認） ----
 const KEY = [
   ['僧帽筋', 'trapezius'], ['広背筋', 'latissimus dorsi'], ['大菱形筋', 'rhomboid major'], ['小菱形筋', 'rhomboid minor'],
@@ -320,7 +341,7 @@ fs.mkdirSync(path.join(ROOT, 'public/data'), { recursive: true });
 fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'data/build/catalog.json'), JSON.stringify({ parts, groups }, null, 1));
 
-const appParts = parts.map(({ files, bounds, region, ...rest }) => ({ ...rest, files, region }));
+const appParts = parts.map(({ bounds, appBounds, region, zaName, tendonJa, ...rest }) => ({ ...rest, region, ...(tendonJa ? { tendonJa } : {}) }));
 fs.writeFileSync(
   path.join(ROOT, 'public/data/catalog.json'),
   JSON.stringify({
@@ -337,7 +358,9 @@ fs.writeFileSync(
       tendons: parts.filter((p) => p.layer === 'tendon').map((p) => ({ id: p.id, en: p.en, ja: p.ja })),
       keyMissing: keyCheck.filter((k) => !k.found.length).map((k) => ({ ja: k.ja, en: k.en })),
       partial: [{ ja: '僧帽筋', note: '公式OBJは「横行部(transverse part)」のみ。下行部・上行部は未収録' }].filter(() =>
-        parts.some((p) => /transverse part of (right|left) trapezius/i.test(p.en)) && !parts.some((p) => /^(right|left) trapezius$/i.test(p.en))),
+        !parts.some((p) => /descending part of (right|left) trapezius/i.test(p.en))),
+      replaced,
+      zanatomy: zaInfo,
       noObjCount: noObj.length,
     },
   }),
@@ -349,7 +372,18 @@ md.push(`- 収録部品: ${parts.length}（骨 ${parts.filter((p) => p.layer ===
 md.push(`- 筋のグループ（部・頭をまとめて1つの筋として選択）: ${groups.length}`, '');
 md.push('## 触察で扱う主な構造のうち、公式OBJに見当たらないもの', '');
 for (const k of keyCheck.filter((k) => !k.found.length)) md.push(`- ${k.ja}（${k.en}）`);
-md.push('- 僧帽筋: 公式OBJ（IS-A版）には「横行部」のみ。下行部・上行部は未収録', '');
+if (!zaInfo) md.push('- 僧帽筋: 公式OBJ（IS-A版）には「横行部」のみ。下行部・上行部は未収録');
+md.push('');
+if (zaInfo) {
+  md.push('## Z-Anatomy（CC BY-SA 4.0）から追加した構造', '');
+  md.push(`出典: ${zaInfo.source}`, '');
+  md.push(`位置合わせ: 共通の筋 ${zaInfo.fit.landmarkPairs} 組を目印にアフィン変換＋局所補正。共通の筋の表面距離 中央値 ${zaInfo.fit.stats.at(-1).median_mm}mm / 90% ${zaInfo.fit.stats.at(-1).p90_mm}mm（アフィンのみでは ${zaInfo.fit.stats[0].median_mm}mm / ${zaInfo.fit.stats[0].p90_mm}mm）`, '');
+  for (const p of zaInfo.parts) md.push(`- ${p.ja}（${p.en}）← ${p.zaName}${p.rule.includes('高さ') ? '（名称は高さで判定）' : ''}`);
+  md.push('', '僧帽筋の3部は、Z-Anatomy のオブジェクト名（Ascending/Descending）と公式対応表の和名がいずれも解剖学用語(TA)の定義（下行部＝上部線維、上行部＝下部線維）と食い違うため、各部の高さで上・中・下部を判定して TA の名称で表示しています。', '');
+  md.push('Z-Anatomy 版で置き換えた BodyParts3D の部品:', '');
+  for (const r of replaced) md.push(`- ${r.id} ${r.en}（${r.ja}）`);
+  md.push('');
+}
 md.push('## 日本語名を補完したもの（公式対応表に日本語名なし）', '', '表示ラベルのみ解剖学用語の定訳で補完。モデルID・ファイル対応は公式のまま。アプリでは「名称補完」と表示。', '');
 md.push('| モデルID | 英語名（公式） | 補完名 | 規則 |', '|---|---|---|---|');
 for (const p of supplemented) md.push(`| ${p.id} | ${p.en} | ${p.ja} | ${p.nameRule} |`);

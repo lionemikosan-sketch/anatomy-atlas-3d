@@ -1,10 +1,18 @@
 # 全身3D解剖アトラス
 
 鍼灸学生向けの触察解剖学の授業で使う、全身の骨格と筋肉の3Dアトラスです。スマホとPCのブラウザで使えます。
-3Dモデルは BodyParts3D（ライフサイエンス統合データベースセンター）の公式配布データです。
+3Dモデルは BodyParts3D（ライフサイエンス統合データベースセンター）の公式配布データが基本です。BodyParts3D に無い体幹の表層筋など（僧帽筋の全体、広背筋、腹直筋と腱画、白線、内腹斜筋、腹横筋、錐体筋）は Z-Anatomy から追加しています。
 
 > BodyParts3D © ライフサイエンス統合データベースセンター licensed under CC表示 4.0 国際
 > （[公式ダウンロード](https://dbarchive.biosciencedbc.jp/jp/bodyparts3d/download.html) ／ [利用許諾](https://dbarchive.biosciencedbc.jp/jp/bodyparts3d/lic.html) ／ [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）
+>
+> Z-Anatomy - The open source atlas of anatomy（Gauthier Kervyn ほか）licensed under CC BY-SA 4.0
+> （[Z-Anatomy](https://www.z-anatomy.com/) ／ [Unity版リポジトリ（FBX）](https://github.com/LluisV/Z-Anatomy) ／ [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja)）
+
+## ライセンス
+
+- **3Dモデル（`public/models/` とそのビルド結果）**：Z-Anatomy 由来の構造を含むため、全体を **CC BY-SA 4.0** で提供します。再利用するときは上の2つのクレジットを表示し、改変物も同じライセンスで公開してください。
+- **部品カタログ（`public/data/catalog.json`）**：BodyParts3D の対応表に基づく名称を含みます。クレジットを表示してください（Z-Anatomy 由来の部品の情報を含むため CC BY-SA 4.0 として扱います）。
 
 ## 起動手順
 
@@ -44,13 +52,15 @@ npm run deploy
 npm run prepare-data
 ```
 
-中身は次の3段階で、個別にも実行できます。
+中身は次の段階で、個別にも実行できます（`build-catalog` は Z-Anatomy の取り込み前と後で2回実行します）。
 
 | コマンド | 内容 |
 |---|---|
 | `npm run fetch-data` | 公式サイトから下記ファイルを `data/raw/` に取得し、OBJを展開する（取得済みはスキップ。取り直すときは `FORCE=1 npm run fetch-data`） |
-| `npm run build-catalog` | 対応表とOBJヘッダから部品カタログを作る → `public/data/catalog.json`, `docs/unmapped.md` |
-| `npm run build-models` | OBJ → 部位別GLB（標準/軽量の2種類） → `public/models/` |
+| `npm run fetch-zanatomy` | Z-Anatomy の筋モデル `MuscularSystem100.fbx`（約36MB）を `data/raw/zanatomy/` に取得する |
+| `npm run build-catalog` | 対応表とOBJヘッダから部品カタログを作る → `public/data/catalog.json`, `docs/unmapped.md`（`data/build/zanatomy.json` があれば取り込んだ部品も加える） |
+| `npm run build-zanatomy` | Z-Anatomy から追加する筋を取り出し、BodyParts3D の座標に合わせる → `data/build/zanatomy.json`（2〜3分） |
+| `npm run build-models` | OBJ と取り込んだ筋 → 部位別GLB（標準/軽量の2種類） → `public/models/` |
 
 ### 公式サイトにアクセスできない場合
 
@@ -108,13 +118,25 @@ data/raw/
   - 標準：約193万ポリゴン・約13MB、軽量：約103万ポリゴン・約8MB（元データ約305万ポリゴン）
 - **遅延読み込み**：骨格と筋を頭頸部・体幹・上肢・下肢の8ファイルに分け、骨格から順に読み込みます。読み込み中に外した部品は、後から読み込まれても表示されません。
 
+### Z-Anatomy から追加した構造
+
+BodyParts3D 4.0 に無い構造を、[Z-Anatomy](https://github.com/LluisV/Z-Anatomy) の `MuscularSystem100.fbx` から追加しています（`scripts/build-zanatomy.mjs`）。アプリでは「Z-Anatomy」と表示します。
+
+- **追加したもの**：僧帽筋（下行部・横行部・上行部、左右）、広背筋、腹直筋、白線、内腹斜筋、腹横筋、錐体筋。BodyParts3D の「僧帽筋の横行部」は重なるため Z-Anatomy 版に置き換えています。
+- **腱画**：Z-Anatomy の腹直筋は面ごとに「腱」と「筋」の材質が分かれていて、腱の面（腱画と上下端の腱）を腱の色（白）で表示します。広背筋の腱膜、僧帽筋の腱の部分も同様です。腱画は独立した部品ではなく、腹直筋の一部として選択・非表示になります。
+- **位置合わせ**：Z-Anatomy は BodyParts3D をもとにしていますが、体の比率や形が少し違います。両方にある体幹の筋（164組）を目印に、①アフィン変換、②共通の筋の表面のずれから作ったなめらかな局所補正（2回）をかけて合わせています。共通の筋の表面のずれは、アフィンのみで中央値 2.7mm／90% 8.3mm、補正後に中央値 1.4mm／90% 4.3mm です。
+- **層の前後関係**：2つのデータで筋の層の作り方が違うため、位置合わせ後も重なりの強い所で面が交差します。腹壁の深層（内腹斜筋・腹横筋・腹直筋・錐体筋）が BodyParts3D の外腹斜筋・大胸筋より表に出た所は内側へ、僧帽筋・広背筋が BodyParts3D の深層の筋や肋骨に埋もれた所は外側へ、なめらかに動かしています（最大 12mm）。深さ 8〜12mm を超える重なりは付着部か作りの違いとみなして動かしていません。
+- **僧帽筋の名称**：Z-Anatomy のオブジェクト名（Ascending / Descending）と、BodyParts3D 公式対応表の和名はどちらも解剖学用語の定義（下行部＝上部線維、上行部＝下部線維）と食い違います。そのため、各部の高さで上・中・下部を判定して、下行部・横行部・上行部と表示しています。
+
 ## 未収録・未確認
 
 詳細は `docs/unmapped.md` と、アプリのメニュー「未収録・名称補完の一覧」にあります。
 
-- BodyParts3D 4.0 の公式OBJに無いもの：**広背筋、腹直筋、内腹斜筋、腹横筋、尾骨**
-- **僧帽筋**は「横行部」のみ収録で、下行部・上行部はありません
-- 背部の広い範囲（広背筋・僧帽筋の大部分）と腹部正面（腹直筋）は公式データに筋が無いため、その部分は奥の構造が見えます
+- **尾骨**は BodyParts3D・取り込んだ Z-Anatomy の筋データのどちらにもありません
+- 僧帽筋・広背筋・腹直筋・白線・内腹斜筋・腹横筋・錐体筋は Z-Anatomy 由来です（公式データではありません）
+- Z-Anatomy 由来の筋は腱の部分が白く表示されますが、BodyParts3D 由来の筋は腱の部分も筋の色です
+- 腹部正面では BodyParts3D の外腹斜筋（腱膜を含む）が腹直筋の上を覆います。腹直筋と腱画を見るときは外腹斜筋と内腹斜筋を外してください
+- 大胸筋の腹部（BodyParts3D）の一部が外腹斜筋の表に少し出ている所があります（元データのまま）
 - 名称補完した190件は公式日本語名ではありません（英語名と規則を一覧で確認できます）
 
 ## ファイル構成
@@ -125,5 +147,6 @@ scripts/                  取得・カタログ生成・GLB変換スクリプト
 public/data/catalog.json  部品カタログ（名称・左右・グループ・未収録レポート）
 public/models/            変換済みGLB（high/low）と manifest.json
 docs/unmapped.md          未収録・名称補完・重複除外の一覧（自動生成）
-data/raw/                 公式配布データ（git管理外）
+data/raw/                 公式配布データと Z-Anatomy の FBX（git管理外）
+data/build/               中間ファイル（git管理外）
 ```

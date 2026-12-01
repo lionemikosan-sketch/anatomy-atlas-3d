@@ -13,8 +13,11 @@ export interface Part {
   sideNote?: 'left-only-mesh' | 'right-only-mesh' | 'bilateral';
   layer: Layer;
   region: string;
-  files: string[]; // BodyParts3D 要素ファイルID (FJxxxx)
+  files: string[]; // BodyParts3D 要素ファイルID (FJxxxx)。Z-Anatomy の部品は空
   group?: string;
+  source: 'bp3d' | 'zanatomy';
+  tissues?: string[]; // Z-Anatomy: 形状の内訳（muscle / tendon）
+  tendonJa?: string; // 腱の部分の呼び名（腹直筋なら「腱画・腱」）
 }
 
 export interface Group {
@@ -26,6 +29,7 @@ export interface Group {
   side: Side;
   layer: Layer;
   members: string[];
+  source?: 'zanatomy';
 }
 
 export interface Catalog {
@@ -41,6 +45,12 @@ export interface Catalog {
     partial: { ja: string; note: string }[];
     headerFix: { fileId: string; cid: string | null; en: string | null; elements?: string }[];
     tendons: { id: string; en: string; ja: string | null }[];
+    replaced: { id: string; en: string; ja: string | null }[];
+    zanatomy: null | {
+      source: string;
+      fit: { landmarkPairs: number; stats: { median_mm: number; p90_mm: number }[] };
+      parts: { id: string; ja: string; en: string; zaName: string; rule: string }[];
+    };
   };
 }
 
@@ -59,6 +69,7 @@ export interface Unit {
   layer: Layer;
   members: string[];
   supplemented: boolean;
+  zanatomy: boolean;
   part?: Part;
   group?: Group;
 }

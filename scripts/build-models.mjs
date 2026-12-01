@@ -8,14 +8,12 @@
 // - 出力: public/models/<lod>/<chunk>.glb, public/models/manifest.json
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt, dedup, prune } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { ROOT, computeOffset, makeTf, parseObj, mergeGeoms } from './lib-geom.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const OBJ_DIR = path.join(ROOT, 'data/raw/isa_BP3D_4.0_obj_99');
 const OUT = path.join(ROOT, 'public/models');
 const catalogPath = path.join(ROOT, 'data/build/catalog.json');
 if (!fs.existsSync(catalogPath)) {
@@ -23,6 +21,13 @@ if (!fs.existsSync(catalogPath)) {
   process.exit(1);
 }
 const { parts } = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+// Z-Anatomy から取り込んだ部品の形状（位置合わせ済み、アプリ座標）
+const zaPath = path.join(ROOT, 'data/build/zanatomy.json');
+const zaGeom = new Map();
+if (parts.some((p) => p.source === 'zanatomy')) {
+  if (!fs.existsSync(zaPath)) { console.error('data/build/zanatomy.json がありません。npm run build-zanatomy を実行してください。'); process.exit(1); }
+  for (const p of JSON.parse(fs.readFileSync(zaPath, 'utf8')).parts) zaGeom.set(p.id, p.pieces);
+}
 
 // LOD: ratio = 残す三角形の割合の目安（元データはすでに公式で99%削減済み）
 // cap = 1部品あたりの三角形数の上限（肋間筋・外腹斜筋など極端に細かい部品だけが対象）
@@ -32,11 +37,12 @@ const LODS = [
 ];
 
 // 部品ごとに簡略化し、使われなくなった頂点を詰める
-function simplifyPart(g, ratio, lod) {
+// lockBorder: 筋と腱に分けた部品（Z-Anatomy）は境目を固定して、簡略化で裂け目ができないようにする
+function simplifyPart(g, ratio, lod, lockBorder = false) {
   const n = g.idx.length / 3;
   const want = Math.min(Math.round(n * ratio), lod.cap);
   const err = n * ratio > lod.cap ? 0.02 : lod.error;
-  const [ix] = MeshoptSimplifier.simplify(new Uint32Array(g.idx), new Float32Array(g.pos), 3, Math.max(want, 4) * 3, err);
+  const [ix] = MeshoptSimplifier.simplify(new Uint32Array(g.idx), new Float32Array(g.pos), 3, Math.max(want, 4) * 3, err, lockBorder ? ['LockBorder'] : []);
   const map = new Map(), pos = [], idx = new Uint32Array(ix.length);
   for (let i = 0; i < ix.length; i++) {
     const v = ix[i];
@@ -46,43 +52,9 @@ function simplifyPart(g, ratio, lod) {
   return { pos: new Float32Array(pos), idx };
 }
 
-// ---- 全体の変換（全部品共通） ----
-let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
-for (const p of parts) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], p.bounds[0][i]); mx[i] = Math.max(mx[i], p.bounds[1][i]); }
-const offset = { cx: (mn[0] + mx[0]) / 2000, cz: -(mn[1] + mx[1]) / 2000, zmin: mn[2] / 1000 };
-const tf = (x, y, z) => [x / 1000 - offset.cx, z / 1000 - offset.zmin, -y / 1000 - offset.cz];
-
-function parseObj(file) {
-  const txt = fs.readFileSync(path.join(OBJ_DIR, `${file}.obj`), 'utf8');
-  const remap = [], pos = [], idx = [];
-  const key = new Map();
-  for (const line of txt.split('\n')) {
-    if (line.startsWith('v ')) {
-      const a = line.split(/\s+/);
-      // 0.001mm 単位で同じ位置の頂点を1つに結合
-      const k = `${Math.round(+a[1] * 1000)},${Math.round(+a[2] * 1000)},${Math.round(+a[3] * 1000)}`;
-      if (!key.has(k)) { key.set(k, pos.length / 3); pos.push(...tf(+a[1], +a[2], +a[3])); }
-      remap.push(key.get(k));
-    } else if (line.startsWith('f ')) {
-      const fv = line.trim().split(/\s+/).slice(1).map((t) => remap[+t.split('/')[0] - 1]);
-      for (let i = 1; i + 1 < fv.length; i++) {
-        const a = fv[0], b = fv[i], c = fv[i + 1];
-        if (a !== b && b !== c && a !== c) idx.push(a, b, c); // 結合で潰れた三角形は除く
-      }
-    }
-  }
-  return { pos, idx };
-}
-
-function mergeGeoms(list) {
-  const pos = [], idx = [];
-  for (const g of list) {
-    const base = pos.length / 3;
-    for (const x of g.pos) pos.push(x);
-    for (const i of g.idx) idx.push(i + base);
-  }
-  return { pos, idx };
-}
+// ---- 全体の変換（BodyParts3D の部品だけで決める。共通処理は lib-geom.mjs） ----
+const offset = computeOffset(parts);
+const tf = makeTf(offset);
 
 // 面積加重のなめらかな頂点法線
 function smoothNormals(document) {
@@ -113,9 +85,10 @@ console.log(`parse ${parts.length} parts ...`);
 const geoms = new Map();
 let triTotal = 0;
 for (const p of parts) {
-  const g = mergeGeoms(p.files.map(parseObj));
-  geoms.set(p.id, g);
-  triTotal += g.idx.length / 3;
+  // BodyParts3D: 1部品1形状 / Z-Anatomy: 筋の部分と腱の部分に分かれた形状
+  const pieces = p.source === 'zanatomy' ? zaGeom.get(p.id) : [{ tissue: p.layer === 'tendon' ? 'tendon' : 'main', ...mergeGeoms(p.files.map((f) => parseObj(f, tf))) }];
+  geoms.set(p.id, pieces);
+  for (const q of pieces) triTotal += q.idx.length / 3;
 }
 console.log(`source triangles: ${triTotal}`);
 
@@ -137,12 +110,17 @@ for (const lod of LODS) {
     const scene = doc.createScene(chunk);
     const members = parts.filter((p) => chunkOf(p) === chunk);
     for (const p of members) {
-      const g = simplifyPart(geoms.get(p.id), p.layer === 'muscle' ? lod.muscle : lod.bone, lod);
-      const prim = doc.createPrimitive()
-        .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(g.pos).setBuffer(buffer))
-        .setIndices(doc.createAccessor().setType('SCALAR').setArray(g.idx).setBuffer(buffer));
-      const mesh = doc.createMesh(p.id).addPrimitive(prim);
-      const node = doc.createNode(p.id).setMesh(mesh).setExtras({ partId: p.id, layer: p.layer });
+      const pieces = geoms.get(p.id);
+      const mesh = doc.createMesh(p.id);
+      for (const q of pieces) {
+        const g = simplifyPart(q, p.layer === 'muscle' ? lod.muscle : lod.bone, lod, pieces.length > 1);
+        const prim = doc.createPrimitive()
+          .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(g.pos).setBuffer(buffer))
+          .setIndices(doc.createAccessor().setType('SCALAR').setArray(g.idx).setBuffer(buffer))
+          .setExtras({ tissue: q.tissue });
+        mesh.addPrimitive(prim);
+      }
+      const node = doc.createNode(p.id).setMesh(mesh).setExtras({ partId: p.id, layer: p.layer, source: p.source });
       scene.addChild(node);
     }
     // 部品ごとにメッシュが独立しているので、簡略化しても部品単位の選択は保たれる

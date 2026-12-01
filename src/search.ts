@@ -17,6 +17,8 @@ let index: Entry[] = [];
 export function buildSearchIndex(units: Unit[]) {
   index = units.map((u) => {
     const names = [u.ja, ...(u.part?.jaAlt ?? []), ...(u.part?.kana ?? []), ...(u.group?.kana ?? [])];
+    // 筋の中の腱の部分（腹直筋の「腱画・腱」など）でも探せるように
+    if (u.part?.tendonJa) for (const t of u.part.tendonJa.split('・')) names.push(`${u.ja}の${t}`, t);
     const side = u.side === 'R' ? '右' : u.side === 'L' ? '左' : '';
     const sideKana = u.side === 'R' ? 'みぎ' : u.side === 'L' ? 'ひだり' : '';
     const keys = new Set<string>();

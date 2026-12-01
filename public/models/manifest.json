@@ -9,101 +9,101 @@
   "high": {
    "muscle-arm": {
     "file": "models/high/muscle-arm.glb",
-    "bytes": 866372,
+    "bytes": 869724,
     "triangles": 117530,
     "parts": 78
    },
    "muscle-head": {
     "file": "models/high/muscle-head.glb",
-    "bytes": 2828112,
+    "bytes": 2832324,
     "triangles": 415604,
     "parts": 98
    },
    "muscle-lower": {
     "file": "models/high/muscle-lower.glb",
-    "bytes": 1318928,
+    "bytes": 1323312,
     "triangles": 183264,
     "parts": 102
    },
    "muscle-trunk": {
     "file": "models/high/muscle-trunk.glb",
-    "bytes": 3966744,
-    "triangles": 591796,
-    "parts": 116
+    "bytes": 5201592,
+    "triangles": 770446,
+    "parts": 130
    },
    "skeleton-arm": {
     "file": "models/high/skeleton-arm.glb",
-    "bytes": 164476,
+    "bytes": 165596,
     "triangles": 19284,
     "parts": 26
    },
    "skeleton-head": {
     "file": "models/high/skeleton-head.glb",
-    "bytes": 1349908,
+    "bytes": 1352876,
     "triangles": 190608,
     "parts": 68
    },
    "skeleton-lower": {
     "file": "models/high/skeleton-lower.glb",
-    "bytes": 756176,
+    "bytes": 760660,
     "triangles": 94386,
     "parts": 104
    },
    "skeleton-trunk": {
     "file": "models/high/skeleton-trunk.glb",
-    "bytes": 2160864,
-    "triangles": 315894,
-    "parts": 83
+    "bytes": 2167976,
+    "triangles": 316226,
+    "parts": 84
    }
   },
   "low": {
    "muscle-arm": {
     "file": "models/low/muscle-arm.glb",
-    "bytes": 515644,
+    "bytes": 518996,
     "triangles": 62612,
     "parts": 78
    },
    "muscle-head": {
     "file": "models/low/muscle-head.glb",
-    "bytes": 1538520,
+    "bytes": 1542736,
     "triangles": 212324,
     "parts": 98
    },
    "muscle-lower": {
     "file": "models/low/muscle-lower.glb",
-    "bytes": 773988,
+    "bytes": 778372,
     "triangles": 97480,
     "parts": 102
    },
    "muscle-trunk": {
     "file": "models/low/muscle-trunk.glb",
-    "bytes": 2011500,
-    "triangles": 282962,
-    "parts": 116
+    "bytes": 2693272,
+    "triangles": 373340,
+    "parts": 130
    },
    "skeleton-arm": {
     "file": "models/low/skeleton-arm.glb",
-    "bytes": 127096,
+    "bytes": 128220,
     "triangles": 13562,
     "parts": 26
    },
    "skeleton-head": {
     "file": "models/low/skeleton-head.glb",
-    "bytes": 863956,
+    "bytes": 866920,
     "triangles": 115206,
     "parts": 68
    },
    "skeleton-lower": {
     "file": "models/low/skeleton-lower.glb",
-    "bytes": 577356,
+    "bytes": 581840,
     "triangles": 66000,
     "parts": 104
    },
    "skeleton-trunk": {
     "file": "models/low/skeleton-trunk.glb",
-    "bytes": 1331412,
-    "triangles": 183878,
-    "parts": 83
+    "bytes": 1337468,
+    "triangles": 184046,
+    "parts": 84
    }
   }
  },
